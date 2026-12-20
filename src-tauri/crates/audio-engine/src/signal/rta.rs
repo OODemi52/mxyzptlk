@@ -87,7 +87,7 @@ impl RtaState {
         let target = RtaTarget { kind, index }.packed();
         let _ = self
             .requested
-            .fetch_update(Ordering::Release, Ordering::Relaxed, |previous| {
+            .try_update(Ordering::Release, Ordering::Relaxed, |previous| {
                 if previous & TARGET_MASK == target {
                     return None;
                 }
