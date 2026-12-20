@@ -26,7 +26,7 @@ mxyzptlk_audio_engine = { path = "crates/audio-engine" }
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-cpal = "0.17"
+cpal = "0.18.2"
 
 [workspace]
 members = ["crates/audio-engine"]

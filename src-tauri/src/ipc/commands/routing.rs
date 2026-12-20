@@ -30,6 +30,15 @@ pub fn set_channel_source(
 }
 
 #[tauri::command]
+pub fn apply_input_patch(
+    state: State<'_, AppState>,
+    expected_sources: Vec<ChannelSource>,
+    sources: Vec<ChannelSource>,
+) -> Result<(), String> {
+    services::routing::apply_input_patch(state.inner(), &expected_sources, &sources)
+}
+
+#[tauri::command]
 pub fn set_channel_name(
     state: State<'_, AppState>,
     channel_index: usize,
@@ -54,6 +63,15 @@ pub fn set_channel_icon(
     icon: StripIcon,
 ) -> Result<(), String> {
     services::routing::set_channel_icon(state.inner(), channel_index, icon)
+}
+
+#[tauri::command]
+pub fn set_strip_label(
+    state: State<'_, AppState>,
+    target: services::routing::StripTarget,
+    changes: services::routing::StripLabelChanges,
+) -> Result<(), String> {
+    services::routing::set_strip_label(state.inner(), target, changes)
 }
 
 #[tauri::command]

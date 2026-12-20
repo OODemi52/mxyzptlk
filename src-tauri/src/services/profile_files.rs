@@ -56,16 +56,14 @@ pub fn import_profile(
     })
 }
 
-pub fn export_profile(state: &AppState, app_data: &Path, name: String) -> Result<PathBuf, String> {
+pub fn export_profile(
+    state: &AppState,
+    app_data: &Path,
+    name: String,
+    expected: Option<u64>,
+) -> Result<PathBuf, String> {
     let name = validate_profile_name(name)?;
-    let mut mix = state
-        .persisted_state
-        .lock()
-        .map_err(|_| "persisted state lock poisoned".to_string())?
-        .named_profiles
-        .get(&name)
-        .cloned()
-        .ok_or_else(|| format!("profile not found: {name}"))?;
+    let mut mix = super::persistence::saved_profile(state, name.clone(), expected)?;
     validate_mix(state, &mix)?;
     mix.clear_solos();
     let bytes = serde_json::to_vec_pretty(&ProfileFile {
@@ -146,7 +144,7 @@ fn validate_mix(state: &AppState, mix: &MixProfile) -> Result<(), String> {
         }
     }
     for (index, bus) in mix.routing.buses.iter().enumerate() {
-        if bus.id.0 != index || bus.max_send_gain < 0.0 {
+        if bus.id.0 != index {
             return Err("Profile contains an invalid bus definition.".into());
         }
     }
@@ -155,10 +153,7 @@ fn validate_mix(state: &AppState, mix: &MixProfile) -> Result<(), String> {
             return Err("Profile has an incompatible send layout.".into());
         }
         for (index, send) in route.sends.iter().enumerate() {
-            if send.bus.0 != index
-                || send.level < 0.0
-                || send.level > mix.routing.buses[index].max_send_gain
-            {
+            if send.bus.0 != index || send.level > mix.routing.buses[index].max_send_gain {
                 return Err("Profile contains an invalid send destination or level.".into());
             }
         }
@@ -172,9 +167,6 @@ fn validate_mix(state: &AppState, mix: &MixProfile) -> Result<(), String> {
         if group.channels.len() != channels || group.buses.len() != buses {
             return Err("Profile has incompatible mute-group membership.".into());
         }
-    }
-    if mix.engine.reverb.enabled && mix.engine.reverb.bus_index >= buses {
-        return Err("Profile reverb uses an unavailable bus.".into());
     }
     Ok(())
 }
@@ -199,7 +191,7 @@ fn validate_links(flags: &[bool], count: usize) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::persistence::PersistedState;
-    use crate::services::persistence::{capture_profile, save_named_profile};
+    use crate::services::persistence::{capture_profile, load_named_profile, save_named_profile};
     use mxyzptlk_audio_engine::{BusId, EngineConfiguration, EngineStateSnapshot};
 
     struct TestDirectory(PathBuf);
@@ -406,13 +398,93 @@ mod tests {
     fn older_profiles_default_to_bypassed_delay_and_chorus() {
         let directory = TestDirectory::new();
         let state = directory.state();
-        let mut file: serde_json::Value = serde_json::from_str(&document(&state, "Legacy")).unwrap();
+        let mut file: serde_json::Value =
+            serde_json::from_str(&document(&state, "Legacy")).unwrap();
         let snapshot = file["mix"]["engine"].as_object_mut().unwrap();
         snapshot.remove("delay");
         snapshot.remove("chorus");
         let restored: ProfileFile = serde_json::from_value(file).unwrap();
         assert!(!restored.mix.engine.delay.enabled);
         assert!(!restored.mix.engine.chorus.enabled);
+    }
+
+    #[test]
+    fn rejects_finite_excessive_gain_and_silently_clamped_processing() {
+        let directory = TestDirectory::new();
+        let state = directory.state();
+        let before = live_state(&state);
+        let original = document(&state, "Untrusted");
+        for invalid in 0..15 {
+            let mut file: ProfileFile = serde_json::from_str(&original).unwrap();
+            let mix = &mut file.mix;
+            match invalid {
+                0 => mix.engine.channels[0].gain_db = 60.0,
+                1 => mix.engine.channels[0].input_gain_db = 61.0,
+                2 => mix.engine.buses[1].gain_db = 13.0,
+                3 => mix.engine.master_gain_db = 60.0,
+                4 => mix.engine.monitor_gain_db = 13.0,
+                5 => mix.engine.master_limiter_threshold_db = 4.0,
+                6 => mix.engine.channels[1].compressor_makeup_db = 60.0,
+                7 => mix.engine.channels[0].expander_ratio = 0.0,
+                8 => mix.engine.buses[0].eq_bands[1].gain_db = 60.0,
+                9 => mix.engine.buses[0].pan = -3.0,
+                10 => mix.engine.reverb.return_gain_db = 60.0,
+                11 => mix.engine.reverb.decay_seconds = -1.0,
+                12 => mix.routing.buses[0].max_send_gain = 1_000.0,
+                13 => {
+                    mix.routing.buses[1].max_send_gain = 1_000.0;
+                    mix.routing.channel_routes[0].sends[1].level = 1_000.0;
+                }
+                _ => mix.routing.channel_routes[0].sends[1].level = -1.0,
+            }
+            assert!(
+                import_profile(&state, &serde_json::to_string(&file).unwrap(), None).is_err(),
+                "accepted out-of-range case {invalid}"
+            );
+            assert!(!state.persistence_path.exists());
+            assert!(state
+                .persisted_state
+                .lock()
+                .unwrap()
+                .named_profiles
+                .is_empty());
+            assert_eq!(before, live_state(&state));
+        }
+    }
+
+    #[test]
+    fn v010_trim_fader_and_silence_endpoints_survive_transfer_and_recall() {
+        let directory = TestDirectory::new();
+        let state = directory.state();
+        let mut file: ProfileFile = serde_json::from_str(&document(&state, "Legacy")).unwrap();
+        let mix = &mut file.mix;
+        mix.engine.channels[0].input_gain_db = 60.0;
+        mix.engine.channels[0].gain_db = 12.0;
+        mix.engine.channels[1].gain_db = -100.0;
+        mix.engine.buses[0].gain_db = 12.0;
+        mix.engine.master_gain_db = 12.0;
+        mix.engine.master_limiter_threshold_db = 0.0;
+        mix.engine.monitor_gain_db = 12.0;
+        mix.engine.reverb.return_gain_db = 6.0;
+        mix.routing.channel_routes[0].sends[0].level = 1.0;
+        let mut legacy = serde_json::to_value(file).unwrap();
+        legacy["mix"]["routing"]
+            .as_object_mut()
+            .unwrap()
+            .remove("strip_labels");
+        import_profile(&state, &legacy.to_string(), None).unwrap();
+        load_named_profile(&state, "Legacy".into(), None).unwrap();
+        let recalled = capture_profile(&state).unwrap();
+        assert!((recalled.engine.channels[0].input_gain_db - 60.0).abs() < 0.0001);
+        assert!((recalled.engine.channels[1].gain_db + 100.0).abs() < 0.0001);
+        validate_mix(&state, &recalled).unwrap();
+        let path = export_profile(&state, &directory.0, "Legacy".into(), None).unwrap();
+        import_profile(
+            &state,
+            &fs::read_to_string(path).unwrap(),
+            Some("Copy".into()),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -427,7 +499,7 @@ mod tests {
         file.mix.engine.configuration.sample_rate = 44_100;
         file.mix.engine.configuration.block_size = 512;
         import_profile(&state, &serde_json::to_string(&file).unwrap(), None).unwrap();
-        let path = export_profile(&state, &directory.0, "Legacy".into()).unwrap();
+        let path = export_profile(&state, &directory.0, "Legacy".into(), None).unwrap();
         import_profile(
             &state,
             &fs::read_to_string(path).unwrap(),
@@ -504,7 +576,7 @@ mod tests {
             .channel(0)
             .unwrap()
             .set_gain_linear(0.5);
-        save_named_profile(&state, name.into()).unwrap();
+        save_named_profile(&state, name.into(), None, false).unwrap();
         state
             .persisted_state
             .lock()
@@ -522,9 +594,9 @@ mod tests {
             .channel(0)
             .unwrap()
             .set_gain_linear(0.1);
-        let first = export_profile(&state, &directory.0, name.into()).unwrap();
+        let first = export_profile(&state, &directory.0, name.into(), None).unwrap();
         let first_bytes = fs::read(&first).unwrap();
-        let second = export_profile(&state, &directory.0, name.into()).unwrap();
+        let second = export_profile(&state, &directory.0, name.into(), None).unwrap();
         assert_ne!(first, second);
         assert!(first.is_absolute());
         assert_eq!(
@@ -556,11 +628,11 @@ mod tests {
     fn export_rejects_missing_profiles_oversized_documents_and_disk_failures() {
         let directory = TestDirectory::new();
         let state = directory.state();
-        assert!(export_profile(&state, &directory.0, "Missing".into()).is_err());
-        save_named_profile(&state, "Sunday".into()).unwrap();
+        assert!(export_profile(&state, &directory.0, "Missing".into(), None).is_err());
+        save_named_profile(&state, "Sunday".into(), None, false).unwrap();
         let blocking_file = directory.0.join("not-a-folder");
         fs::write(&blocking_file, "unchanged").unwrap();
-        assert!(export_profile(&state, &blocking_file, "Sunday".into()).is_err());
+        assert!(export_profile(&state, &blocking_file, "Sunday".into(), None).is_err());
         assert_eq!(fs::read_to_string(blocking_file).unwrap(), "unchanged");
         state
             .persisted_state
@@ -572,7 +644,7 @@ mod tests {
             .routing
             .channel_routes[0]
             .name = "x".repeat(MAX_BYTES);
-        assert!(export_profile(&state, &directory.0, "Sunday".into())
+        assert!(export_profile(&state, &directory.0, "Sunday".into(), None)
             .unwrap_err()
             .contains("2 MiB"));
         assert!(!directory.0.join("profile-exports").exists());

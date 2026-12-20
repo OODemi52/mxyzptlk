@@ -107,6 +107,17 @@ impl Reverb {
         right: &mut [f32],
         parameters: &ReverbParameters,
     ) {
+        self.add_return_with_meter(input, left, right, parameters, None);
+    }
+
+    pub(crate) fn add_return_with_meter(
+        &mut self,
+        input: Option<&[f32]>,
+        left: &mut [f32],
+        right: &mut [f32],
+        parameters: &ReverbParameters,
+        mut peaks: Option<&mut [f32; 2]>,
+    ) {
         let enabled = parameters.enabled() && input.is_some();
         self.send.set_target(if enabled { 1.0 } else { 0.0 });
         let gain = if enabled {
@@ -154,8 +165,12 @@ impl Reverb {
                 wet_right = delay.diffuse(wet_right);
             }
             let gain = self.gain.next_value();
-            *left += wet_left * gain;
-            *right += wet_right * gain;
+            super::level::sum_wet_return(
+                left,
+                right,
+                [wet_left * gain, wet_right * gain],
+                &mut peaks,
+            );
         }
     }
 }

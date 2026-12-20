@@ -1,6 +1,7 @@
 use mxyzptlk_audio_engine::{EngineStateSnapshot, RtaTargetKind, SignalSnapshot};
 
 use crate::app_state::AppState;
+use mxyzptlk_audio_engine::signal::details::MeterView;
 
 pub fn get_engine_state(state: &AppState) -> EngineStateSnapshot {
     EngineStateSnapshot::from_params(state.engine.configuration, &state.engine.parameters)
@@ -8,6 +9,10 @@ pub fn get_engine_state(state: &AppState) -> EngineStateSnapshot {
 
 pub fn get_signal_snapshot(state: &AppState) -> SignalSnapshot {
     state.engine.signal_state.snapshot()
+}
+
+pub fn set_meter_view(state: &AppState, view: MeterView) {
+    state.engine.signal_state.details.set_view(view);
 }
 
 pub fn set_rta_target(

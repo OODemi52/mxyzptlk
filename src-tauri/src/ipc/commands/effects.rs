@@ -20,3 +20,12 @@ pub fn prepare_effect_bus(
 ) -> Result<(), String> {
     effects::prepare_effect_bus(state.inner(), effect, bus_index)
 }
+
+#[tauri::command]
+pub fn apply_effect_tone(
+    state: State<'_, AppState>,
+    expected: EffectSettings,
+    change: effects::Tone,
+) -> Result<(), String> {
+    effects::apply_effect_tone(state.inner(), expected, change)
+}

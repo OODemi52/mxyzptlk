@@ -7,8 +7,7 @@ use tracing::info;
 
 use crate::audio_io::input::{spawn_input_manager, InputDiagnostics, InputManager};
 use crate::audio_io::output::{
-    spawn_monitor_output_manager, spawn_output_manager, MonitorBridge, MonitorOutputManager,
-    OutputManager,
+    spawn_monitor_output_manager, spawn_output_manager, MonitorBridge, OutputManager,
 };
 use crate::audio_io::AudioIoState;
 use crate::linking::LinkingState;
@@ -25,7 +24,7 @@ pub struct AppState {
     pub input_diagnostics: Arc<InputDiagnostics>,
     pub input_device_lock: Mutex<()>,
     pub output_manager: OutputManager,
-    pub monitor_output_manager: MonitorOutputManager,
+    pub monitor_output_manager: OutputManager,
     pub monitor_bridge: Arc<MonitorBridge>,
     pub audio_io_state: Arc<Mutex<AudioIoState>>,
     pub output_device_lock: Mutex<()>,
@@ -67,7 +66,9 @@ impl AppState {
             input_diagnostics.clone(),
             recorder.buffer.clone(),
         );
-        let monitor_bridge = Arc::new(MonitorBridge::new(config.sample_rate as usize / 20));
+        let monitor_bridge = Arc::new(MonitorBridge::new(
+            mxyzptlk_audio_engine::io::live_buffer_capacity(config.sample_rate),
+        ));
         let output_manager = spawn_output_manager(
             engine_runtime.clone(),
             config.sample_rate,

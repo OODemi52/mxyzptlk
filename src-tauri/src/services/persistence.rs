@@ -14,7 +14,7 @@ use crate::persistence::{self, MixProfile, PersistedState};
 
 const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct ProfileSummary {
     pub name: String,
     pub updated_at_epoch_ms: u64,
@@ -193,15 +193,57 @@ pub fn list_named_profiles(state: &AppState) -> Result<Vec<ProfileSummary>, Stri
     Ok(profiles)
 }
 
-pub fn save_named_profile(state: &AppState, name: String) -> Result<(), String> {
+const PROFILE_CHANGED: &str = "This profile changed. Review the saved profiles and try again.";
+
+fn checked_profile<'a>(
+    persisted: &'a PersistedState,
+    name: &str,
+    expected: Option<u64>,
+) -> Result<&'a MixProfile, String> {
+    let saved = persisted
+        .named_profiles
+        .get(name)
+        .ok_or_else(|| format!("profile not found: {name}"))?;
+    if expected.is_some_and(|stamp| stamp != saved.updated_at_epoch_ms) {
+        return Err(PROFILE_CHANGED.into());
+    }
+    Ok(saved)
+}
+
+pub(super) fn saved_profile(
+    state: &AppState,
+    name: String,
+    expected: Option<u64>,
+) -> Result<MixProfile, String> {
+    let name = validate_profile_name(name)?;
+    let persisted = state
+        .persisted_state
+        .lock()
+        .map_err(|_| "persisted state lock poisoned".to_string())?;
+    checked_profile(&persisted, &name, expected).cloned()
+}
+
+pub fn save_named_profile(
+    state: &AppState,
+    name: String,
+    expected: Option<u64>,
+    create_only: bool,
+) -> Result<(), String> {
     let name = validate_profile_name(name)?;
     let _profile = state
         .profile_lock
         .lock()
         .map_err(|_| "profile lock poisoned".to_string())?;
-    let profile = capture_profile_locked(state, persistence::now_epoch_ms())?;
+    let mut profile = capture_profile_locked(state, persistence::now_epoch_ms())?;
     let save_last_session = !state.playback.active();
     update_persisted_state(state, move |persisted| {
+        if create_only && persisted.named_profiles.contains_key(&name) {
+            return Err(PROFILE_CHANGED.into());
+        }
+        if let Some(stamp) = expected {
+            checked_profile(persisted, &name, Some(stamp))?;
+            profile.updated_at_epoch_ms = profile.updated_at_epoch_ms.max(stamp.saturating_add(1));
+        }
         if save_last_session {
             persisted.last_session = Some(profile.clone());
         }
@@ -210,18 +252,45 @@ pub fn save_named_profile(state: &AppState, name: String) -> Result<(), String> 
     })
 }
 
-pub fn load_named_profile(state: &AppState, name: String) -> Result<(), String> {
-    let name = validate_profile_name(name)?;
-    let profile = state
-        .persisted_state
-        .lock()
-        .map_err(|_| "persisted state lock poisoned".to_string())?
-        .named_profiles
-        .get(&name)
-        .cloned()
-        .ok_or_else(|| format!("profile not found: {name}"))?;
-
+pub fn load_named_profile(
+    state: &AppState,
+    name: String,
+    expected: Option<u64>,
+) -> Result<(), String> {
+    let profile = saved_profile(state, name, expected)?;
     recall_profile(state, &profile)
+}
+
+pub enum ProfileNameChange {
+    Duplicate,
+    Rename,
+}
+
+// Name edits operate on the saved mix. No live capture, recall, device
+// selection or last-session write occurs, even when remixing a recording.
+pub fn change_profile_name(
+    state: &AppState,
+    source: ProfileSummary,
+    name: String,
+    change: ProfileNameChange,
+) -> Result<(), String> {
+    let name = validate_profile_name(name)?;
+    let old_name = validate_profile_name(source.name)?;
+    update_persisted_state(state, move |persisted| {
+        if persisted.named_profiles.contains_key(&name) {
+            return Err(format!(
+                "A profile named \"{name}\" already exists. Choose a different name."
+            ));
+        }
+        let mut profile =
+            checked_profile(persisted, &old_name, Some(source.updated_at_epoch_ms))?.clone();
+        if matches!(change, ProfileNameChange::Rename) {
+            persisted.named_profiles.remove(&old_name);
+        }
+        profile.updated_at_epoch_ms = persistence::now_epoch_ms();
+        persisted.named_profiles.insert(name, profile);
+        Ok(())
+    })
 }
 
 /// Recall a recording's mixer settings using the same safeguards as a named
@@ -244,12 +313,15 @@ pub fn apply_playback_profile(state: &AppState, profile: &MixProfile) -> Result<
     apply_profile(state, profile, false)
 }
 
-pub fn delete_named_profile(state: &AppState, name: String) -> Result<(), String> {
+pub fn delete_named_profile(
+    state: &AppState,
+    name: String,
+    expected: Option<u64>,
+) -> Result<(), String> {
     let name = validate_profile_name(name)?;
     update_persisted_state(state, move |persisted| {
-        if persisted.named_profiles.remove(&name).is_none() {
-            return Err(format!("profile not found: {name}"));
-        }
+        checked_profile(persisted, &name, expected)?;
+        persisted.named_profiles.remove(&name);
         Ok(())
     })
 }
@@ -335,108 +407,90 @@ fn validate_engine_profile(engine: &EngineHandle, profile: &MixProfile) -> Resul
             expected.bus_count,
         ));
     }
-    let master = &profile.engine;
-    validate_values(&[
-        master.master_gain_db,
-        master.master_limiter_threshold_db,
-        master.monitor_gain_db,
-    ])?;
-    validate_gain(master.master_gain_db)?;
-    validate_gain(master.monitor_gain_db)?;
-    if !master.delay.valid_controls()
-        || !master.chorus.valid_controls()
-        || (master.delay.enabled && master.delay.bus_index >= expected.bus_count)
-        || (master.chorus.enabled && master.chorus.bus_index >= expected.bus_count)
-    {
-        return Err("Invalid delay or chorus settings in profile.".into());
+    let mix = &profile.engine;
+    // These controls store linear gain internally. Unlike processing controls,
+    // the DSP accepts any positive gain, so enforce the desk's actual travel
+    // before reading values into a parameter block. The input inspector has
+    // supported +60 dB trim since v0.1.0 even though the strip stops at +24.
+    validate_gain(mix.master_gain_db, 12.0)?;
+    validate_gain(mix.monitor_gain_db, 12.0)?;
+    for channel in &mix.channels {
+        validate_gain(channel.input_gain_db, 60.0)?;
+        validate_gain(channel.gain_db, 12.0)?;
     }
-    validate_values(&[
-        master.reverb.decay_seconds,
-        master.reverb.damping,
-        master.reverb.return_gain_db,
-    ])?;
-    for (snapshot, channel) in profile
-        .engine
-        .channels
+    for bus in &mix.buses {
+        validate_gain(bus.gain_db, 12.0)?;
+    }
+    // Never let a file increase its own send limit above the mixer's unity
+    // maximum, even if all of its sends currently appear to fit that limit.
+    if profile
+        .routing
+        .buses
         .iter()
-        .zip(engine.parameters.channels())
+        .any(|bus| !(0.0..=1.0).contains(&bus.max_send_gain))
+        || profile
+            .routing
+            .channel_routes
+            .iter()
+            .flat_map(|route| &route.sends)
+            .any(|send| !(0.0..=1.0).contains(&send.level))
     {
-        if snapshot.eq_bands.len() != channel.eq_bands().len() {
-            return Err("profile has an incompatible channel EQ layout".to_string());
-        }
-        validate_values(&[
-            snapshot.input_gain_db,
-            snapshot.gain_db,
-            snapshot.pan,
-            snapshot.compressor_threshold_db,
-            snapshot.compressor_ratio,
-            snapshot.compressor_attack_ms,
-            snapshot.compressor_release_ms,
-            snapshot.compressor_makeup_db,
-            snapshot.compressor_knee_db,
-            snapshot.compressor_sidechain_hpf_hz,
-            snapshot.expander_threshold_db,
-            snapshot.expander_ratio,
-            snapshot.expander_attack_ms,
-            snapshot.expander_hold_ms,
-            snapshot.expander_release_ms,
-            snapshot.expander_range_db,
-            snapshot.expander_sidechain_hpf_hz,
-        ])?;
-        validate_gain(snapshot.input_gain_db)?;
-        validate_gain(snapshot.gain_db)?;
-        for band in &snapshot.eq_bands {
-            validate_values(&[band.frequency_hz, band.gain_db, band.q])?;
+        return Err("Profile contains an invalid bus send gain.".into());
+    }
+    if (mix.reverb.enabled && mix.reverb.bus_index >= expected.bus_count)
+        || (mix.delay.enabled && mix.delay.bus_index >= expected.bus_count)
+        || (mix.chorus.enabled && mix.chorus.bus_index >= expected.bus_count)
+    {
+        return Err("Profile effect uses an unavailable bus.".into());
+    }
+
+    // Exercise the engine's processing limits off the live path. A clamped
+    // threshold, pan, EQ, limiter or return would change the imported sound.
+    // Allocate only from the running mixer geometry, never a file's counts.
+    let scratch = EngineParameters::new(expected.channel_count, expected.bus_count);
+    apply_engine_state(&scratch, mix);
+    let mut checked = EngineStateSnapshot::from_params(expected, &scratch);
+    if checked.master_limiter_threshold_db != mix.master_limiter_threshold_db
+        || checked.reverb != mix.reverb
+        || checked.delay != mix.delay
+        || checked.chorus != mix.chorus
+    {
+        return Err("Profile contains invalid limiter or effects settings.".into());
+    }
+    // Gains were checked above and may round during dB conversion. Solos are
+    // intentionally cleared on recall and must not invalidate an older file.
+    for (index, (after, before)) in checked.channels.iter_mut().zip(&mix.channels).enumerate() {
+        after.input_gain_db = before.input_gain_db;
+        after.gain_db = before.gain_db;
+        after.solo = before.solo;
+        if after != before {
+            return Err(format!(
+                "Profile contains invalid channel {} processing.",
+                index + 1
+            ));
         }
     }
-    for (snapshot, bus) in profile.engine.buses.iter().zip(engine.parameters.buses()) {
-        if snapshot.eq_bands.len() != bus.eq_bands().len() {
-            return Err("profile has an incompatible bus EQ layout".to_string());
-        }
-        validate_values(&[
-            snapshot.gain_db,
-            snapshot.pan,
-            snapshot.compressor_threshold_db,
-            snapshot.compressor_ratio,
-            snapshot.compressor_attack_ms,
-            snapshot.compressor_release_ms,
-            snapshot.compressor_makeup_db,
-            snapshot.compressor_knee_db,
-            snapshot.compressor_sidechain_hpf_hz,
-            snapshot.expander_threshold_db,
-            snapshot.expander_ratio,
-            snapshot.expander_attack_ms,
-            snapshot.expander_hold_ms,
-            snapshot.expander_release_ms,
-            snapshot.expander_range_db,
-            snapshot.expander_sidechain_hpf_hz,
-        ])?;
-        validate_gain(snapshot.gain_db)?;
-        for band in &snapshot.eq_bands {
-            validate_values(&[band.frequency_hz, band.gain_db, band.q])?;
-        }
-    }
-    for bus in &profile.routing.buses {
-        validate_values(&[bus.max_send_gain])?;
-    }
-    for route in &profile.routing.channel_routes {
-        for send in &route.sends {
-            validate_values(&[send.level])?;
+    for (index, (after, before)) in checked.buses.iter_mut().zip(&mix.buses).enumerate() {
+        after.gain_db = before.gain_db;
+        after.solo = before.solo;
+        if after != before {
+            return Err(format!(
+                "Profile contains invalid bus {} processing.",
+                index + 1
+            ));
         }
     }
     Ok(())
 }
 
-fn validate_values(values: &[f32]) -> Result<(), String> {
-    if values.iter().any(|value| !value.is_finite()) {
-        return Err("profile contains non-finite processing values".into());
-    }
-    Ok(())
-}
-
-fn validate_gain(db: f32) -> Result<(), String> {
-    if !10.0_f32.powf(db / 20.0).is_finite() {
-        return Err("profile contains an invalid gain".into());
+fn validate_gain(db: f32, max_db: f32) -> Result<(), String> {
+    // EngineStateSnapshot reports silence as -100 dB. Allow f32 rounding at
+    // either endpoint of the linear -> dB conversion on older Macs.
+    const ROUNDING_DB: f32 = 0.0001;
+    if !(-100.0 - ROUNDING_DB..=max_db + ROUNDING_DB).contains(&db) {
+        return Err(format!(
+            "Profile gain must be between -100 and +{max_db} dB."
+        ));
     }
     Ok(())
 }
@@ -827,7 +881,8 @@ mod tests {
         channel.set_gain_linear(0.5);
         channel.set_solo(true);
 
-        save_named_profile(&state, "  Sunday  ".to_string()).expect("save named profile");
+        save_named_profile(&state, "  Sunday  ".to_string(), None, false)
+            .expect("save named profile");
         let summaries = list_named_profiles(&state).expect("list named profiles");
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].name, "Sunday");
@@ -843,15 +898,105 @@ mod tests {
 
         channel.set_gain_linear(0.1);
         channel.set_solo(true);
-        load_named_profile(&state, "Sunday".to_string()).expect("load named profile");
+        load_named_profile(&state, "Sunday".to_string(), None).expect("load named profile");
         assert_close(channel.gain_linear(), 0.5);
         assert!(!channel.solo());
 
-        delete_named_profile(&state, " Sunday ".to_string()).expect("delete named profile");
+        delete_named_profile(&state, " Sunday ".to_string(), None).expect("delete named profile");
         assert!(list_named_profiles(&state)
             .expect("list named profiles")
             .is_empty());
-        assert!(delete_named_profile(&state, "Sunday".to_string()).is_err());
+        assert!(delete_named_profile(&state, "Sunday".to_string(), None).is_err());
+    }
+
+    #[test]
+    fn duplicate_then_rename_copies_only_the_saved_profile_and_preserves_extended_labels() {
+        let directory = TestDirectory::new("name-edits");
+        let state = AppState::new(
+            configuration(),
+            directory.state_path(),
+            PersistedState::default(),
+        );
+        let channel = state.engine.parameters.channel(0).unwrap();
+        channel.set_gain_linear(0.5);
+        {
+            let mut routing = state.engine.routing.write().unwrap();
+            routing.channel_routes[0].name = "iEM L".into();
+            routing.channel_routes[0].color = mxyzptlk_audio_engine::StripColor::Mint;
+            routing.channel_routes[0].icon = mxyzptlk_audio_engine::StripIcon::InEar;
+        }
+        save_named_profile(&state, "Sunday".into(), None, true).unwrap();
+        let source = list_named_profiles(&state).unwrap().pop().unwrap();
+        channel.set_gain_linear(0.125);
+        state.engine.routing.write().unwrap().channel_routes[0].name = "Live".into();
+        save_active_profile(&state).unwrap();
+        let before = persistence::load_or_default(&state.persistence_path);
+        change_profile_name(
+            &state,
+            source.clone(),
+            "  Sunday copy  ".into(),
+            ProfileNameChange::Duplicate,
+        )
+        .unwrap();
+        let copy = list_named_profiles(&state)
+            .unwrap()
+            .into_iter()
+            .find(|item| item.name == "Sunday copy")
+            .unwrap();
+        change_profile_name(&state, copy, "Choir".into(), ProfileNameChange::Rename).unwrap();
+        let after = persistence::load_or_default(&state.persistence_path);
+        assert_eq!(after.named_profiles.len(), 2);
+        assert_eq!(
+            after.named_profiles["Sunday"].updated_at_epoch_ms,
+            source.updated_at_epoch_ms
+        );
+        let mut duplicate = after.named_profiles["Choir"].clone();
+        duplicate.updated_at_epoch_ms = source.updated_at_epoch_ms;
+        assert_eq!(
+            serde_json::to_value(duplicate).unwrap(),
+            serde_json::to_value(&before.named_profiles["Sunday"]).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(after.last_session).unwrap(),
+            serde_json::to_value(before.last_session).unwrap()
+        );
+        assert_close(channel.gain_linear(), 0.125);
+        assert_eq!(
+            state.engine.routing.read().unwrap().channel_routes[0].name,
+            "Live"
+        );
+    }
+
+    #[test]
+    fn profile_operations_reject_collisions_and_stale_rows_before_mutating() {
+        let directory = TestDirectory::new("stale-name");
+        let state = AppState::new(
+            configuration(),
+            directory.state_path(),
+            PersistedState::default(),
+        );
+        save_named_profile(&state, "Sunday".into(), None, true).unwrap();
+        let source = list_named_profiles(&state).unwrap().pop().unwrap();
+        let stamp = Some(source.updated_at_epoch_ms);
+        assert!(save_named_profile(&state, source.name.clone(), None, true).is_err());
+        save_named_profile(&state, "Choir".into(), None, true).unwrap();
+        for change in [ProfileNameChange::Duplicate, ProfileNameChange::Rename] {
+            assert!(change_profile_name(&state, source.clone(), " Choir ".into(), change).is_err());
+        }
+        save_named_profile(&state, source.name.clone(), stamp, false).unwrap();
+        let before = fs::read(&state.persistence_path).unwrap();
+        assert!(change_profile_name(
+            &state,
+            source.clone(),
+            "New".into(),
+            ProfileNameChange::Rename
+        )
+        .is_err());
+        assert!(save_named_profile(&state, source.name.clone(), stamp, false).is_err());
+        assert!(load_named_profile(&state, source.name.clone(), stamp).is_err());
+        assert!(delete_named_profile(&state, source.name, stamp).is_err());
+        assert_eq!(fs::read(&state.persistence_path).unwrap(), before);
+        assert_eq!(list_named_profiles(&state).unwrap().len(), 2);
     }
 
     #[test]
@@ -865,13 +1010,30 @@ mod tests {
             PersistedState::default(),
         );
 
-        assert!(save_named_profile(&state, "Sunday".to_string()).is_err());
+        assert!(save_named_profile(&state, "Sunday".to_string(), None, false).is_err());
         assert!(state
             .persisted_state
             .lock()
             .expect("persisted state")
             .named_profiles
             .is_empty());
+
+        let source = ProfileSummary {
+            name: "Sunday".into(),
+            updated_at_epoch_ms: 3,
+        };
+        state
+            .persisted_state
+            .lock()
+            .unwrap()
+            .named_profiles
+            .insert("Sunday".into(), profile(1.0, false, 3));
+        assert!(
+            change_profile_name(&state, source, "Choir".into(), ProfileNameChange::Rename).is_err()
+        );
+        let saved = list_named_profiles(&state).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].name, "Sunday");
     }
 
     #[test]
@@ -895,7 +1057,7 @@ mod tests {
         channel.set_gain_linear(0.25);
         channel.set_solo(true);
 
-        assert!(load_named_profile(&state, "Sunday".to_string()).is_err());
+        assert!(load_named_profile(&state, "Sunday".to_string(), None).is_err());
         assert_close(channel.gain_linear(), 0.25);
         assert!(channel.solo());
         let persisted = state.persisted_state.lock().expect("persisted state");
@@ -1063,7 +1225,7 @@ mod tests {
         );
         let channel = state.engine.parameters.channel(0).expect("channel");
         channel.set_gain_linear(0.5);
-        save_named_profile(&state, "Alternate".into()).expect("save alternate");
+        save_named_profile(&state, "Alternate".into(), None, false).expect("save alternate");
         channel.set_gain_linear(0.25);
         save_active_profile(&state).expect("save live setup");
         let live = capture_profile(&state).expect("capture live setup");
@@ -1074,8 +1236,8 @@ mod tests {
         assert!(!channel.solo());
         save_active_profile(&state).expect("skip playback on close");
         assert!(!autosave_if_changed(&state, &mut Vec::new()).expect("skip playback autosave"));
-        save_named_profile(&state, "Remix".into()).expect("save named remix");
-        load_named_profile(&state, "Alternate".into()).expect("recall during playback");
+        save_named_profile(&state, "Remix".into(), None, false).expect("save named remix");
+        load_named_profile(&state, "Alternate".into(), None).expect("recall during playback");
         assert_close(channel.gain_linear(), 0.5);
         recall_profile(&state, &profile(0.875, false, 30)).expect("recall another playback mix");
 

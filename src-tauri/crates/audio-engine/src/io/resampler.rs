@@ -154,6 +154,20 @@ impl FrameResampler {
                 sum += self.samples[index] * coefficient;
             }
             output[0] = sum;
+        } else if self.channels == 32 {
+            // Keep the X-USB's complete frame in fixed-width accumulators.
+            // This lets LLVM vectorize across channels without changing the
+            // coefficient table, tap order or clock correction.
+            let frames = self.samples.as_chunks::<32>().0;
+            let mut sums = [0.0; 32];
+            for tap in 0..self.taps {
+                let coefficient = first[tap] + (second[tap] - first[tap]) * fraction;
+                let frame = &frames[(self.head + start + tap) & (self.capacity - 1)];
+                for (sum, input) in sums.iter_mut().zip(frame) {
+                    *sum += input * coefficient;
+                }
+            }
+            output.copy_from_slice(&sums);
         } else {
             for tap in 0..self.taps {
                 let coefficient = first[tap] + (second[tap] - first[tap]) * fraction;
@@ -396,6 +410,31 @@ mod tests {
                 for (sample, gain) in output_frame.iter().zip(&gains) {
                     assert!((*sample - expected * gain).abs() < 0.000_001);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn fixed_width_path_matches_generic_accumulation_at_every_sample() {
+        for rate in [44_100, 48_000, 96_000] {
+            let mut fixed = FrameResampler::new(32, rate, 48_000);
+            let mut generic = FrameResampler::new(33, rate, 48_000);
+            let mut time = 0_f32;
+            let mut actual = [0.0; 32];
+            let mut expected = [0.0; 33];
+            for step in 0..512 {
+                let scale = if step % 96 < 48 { 1.005 } else { 0.995 };
+                fixed.set_ratio_scale(scale);
+                generic.set_ratio_scale(scale);
+                while fixed.buffered_frames() < fixed.required_input_frames() {
+                    let frame: [f32; 33] = std::array::from_fn(|i| (time * (i + 1) as f32).sin());
+                    assert!(fixed.push_frame(&frame[..32]));
+                    assert!(generic.push_frame(&frame));
+                    time += 0.019;
+                }
+                assert!(fixed.output_frame(&mut actual));
+                assert!(generic.output_frame(&mut expected));
+                assert_eq!(actual.as_slice(), &expected[..32]);
             }
         }
     }

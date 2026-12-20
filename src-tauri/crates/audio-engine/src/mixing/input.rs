@@ -1,4 +1,4 @@
-use crate::io::{FrameResampler, InputSource};
+use crate::io::{FrameResampler, InputSource, LiveBufferLimits, LiveBufferSizer};
 use crate::routing::ChannelSource;
 
 const MIN_INTERNAL_FRAMES: usize = 8;
@@ -8,9 +8,16 @@ const DRIFT_SLEW: f64 = 0.05;
 
 pub struct AdaptiveInputResampler {
     target_buffered_frames: usize,
+    live_buffer: LiveBufferSizer,
+    output_period: usize,
+    live_primed: bool,
+    recovery_total: usize,
+    recovery_remaining: usize,
     ratio_scale: f64,
     resampler: FrameResampler,
     frame_scratch: Vec<f32>,
+    meter_inputs: bool,
+    input_peaks: Vec<f32>,
 }
 
 impl AdaptiveInputResampler {
@@ -22,13 +29,66 @@ impl AdaptiveInputResampler {
     ) -> Self {
         let input_channels = input_channels.max(1);
         let target_buffered_frames = (block_size.max(1) * DRIFT_TARGET_BLOCKS).max(32);
+        let nominal_live_target = (target_buffered_frames * input_sample_rate.max(1) as usize)
+            .div_ceil(output_sample_rate.max(1) as usize);
 
         Self {
             target_buffered_frames,
+            live_buffer: LiveBufferSizer::new(nominal_live_target, output_sample_rate),
+            output_period: block_size,
+            live_primed: false,
+            recovery_total: (output_sample_rate as usize / 200).max(1),
+            recovery_remaining: 0,
             ratio_scale: 1.0,
             resampler: FrameResampler::new(input_channels, input_sample_rate, output_sample_rate),
             frame_scratch: vec![0.0; input_channels],
+            meter_inputs: false,
+            input_peaks: vec![0.0; input_channels],
         }
+    }
+
+    pub(crate) fn set_output_period(&mut self, frames: usize) {
+        self.output_period = (frames as f64 * self.resampler.base_ratio()).ceil() as usize;
+    }
+
+    pub(crate) fn reset_live(&mut self) {
+        self.live_buffer.reset();
+        self.reset_filter();
+    }
+
+    fn reset_filter(&mut self) {
+        self.resampler.reset();
+        self.ratio_scale = 1.0;
+        self.live_primed = false;
+        self.recovery_remaining = self.recovery_total;
+    }
+
+    fn prime_live(
+        &mut self,
+        reader: &mut InputSource,
+        limits: LiveBufferLimits,
+        buffered: usize,
+    ) -> bool {
+        self.target_buffered_frames = limits.target;
+        if reader.trim_live_backlog(limits, buffered) {
+            self.reset_filter();
+        }
+        // The first hardware callback can arrive well after the stream opens.
+        // Wait for the clock buffer instead of fabricating input samples.
+        self.live_primed |= buffered >= limits.target;
+        reader.report_live_queue(limits.target, self.live_primed);
+        self.live_primed
+    }
+
+    pub(crate) fn meter_inputs(&mut self, enabled: bool) {
+        self.meter_inputs = enabled;
+        if enabled {
+            self.input_peaks.fill(0.0);
+        }
+    }
+
+    pub(crate) fn input_peaks(&self) -> &[f32] {
+        &self.input_peaks
     }
 
     pub fn fill_channel_buffers(
@@ -42,6 +102,13 @@ impl AdaptiveInputResampler {
         let output_channel_count = channel_buffers.len().min(channel_count);
         let playback = reader.is_playback();
         let copy_playback = playback && self.resampler.base_ratio() == 1.0;
+        let limits = reader.live_limits(&mut self.live_buffer, self.output_period, block_size);
+        if let Some((limits, buffered)) = limits {
+            if !self.prime_live(reader, limits, buffered) {
+                silence_from(channel_buffers, 0, block_size);
+                return;
+            }
+        }
 
         let mut frame_index = 0;
         while frame_index < block_size {
@@ -60,15 +127,41 @@ impl AdaptiveInputResampler {
                 if !playback {
                     self.update_ratio_scale(reader.buffered_frames());
                 }
-                self.top_up(reader);
+                let required = self.resampler.required_input_frames();
+                self.top_up(reader, required.max(MIN_INTERNAL_FRAMES));
                 if playback && !reader.playing() {
                     self.frame_scratch.fill(0.0);
                 } else {
-                    while self.resampler.buffered_frames() < self.resampler.required_input_frames()
-                    {
+                    if let Some((limits, _)) = limits {
+                        if self.resampler.buffered_frames() < required {
+                            // Count one interruption, then wait for a full
+                            // prime. Empty callbacks during recovery are quiet.
+                            self.reset_filter();
+                            reader.report_live_underrun();
+                            reader.report_live_queue(limits.target, false);
+                            silence_from(channel_buffers, frame_index, block_size);
+                            return;
+                        }
+                    }
+                    while self.resampler.buffered_frames() < required {
                         self.resampler.push_silence_frame();
                     }
                     let _ = self.resampler.output_frame(&mut self.frame_scratch);
+                    if self.recovery_remaining > 0 {
+                        let gain = (self.recovery_total - self.recovery_remaining) as f32
+                            / self.recovery_total as f32;
+                        self.recovery_remaining -= 1;
+                        for sample in &mut self.frame_scratch {
+                            *sample *= gain;
+                        }
+                    }
+                }
+            }
+            // Measure the engine-rate input before patching. A physical input
+            // remains visible even when no channel currently uses it.
+            if self.meter_inputs {
+                for (peak, sample) in self.input_peaks.iter_mut().zip(&self.frame_scratch) {
+                    *peak = peak.max(sample.abs());
                 }
             }
             for (channel_index, channel_buffer) in channel_buffers
@@ -85,18 +178,10 @@ impl AdaptiveInputResampler {
             frame_index += 1;
         }
 
-        for channel in channel_buffers.iter_mut().skip(output_channel_count) {
-            for sample in channel.iter_mut().take(block_size) {
-                *sample = 0.0;
-            }
-        }
+        silence_from(&mut channel_buffers[output_channel_count..], 0, block_size);
     }
 
-    fn top_up(&mut self, reader: &mut InputSource) {
-        let required = self
-            .resampler
-            .required_input_frames()
-            .max(MIN_INTERNAL_FRAMES);
+    fn top_up(&mut self, reader: &mut InputSource, required: usize) {
         while self.resampler.buffered_frames() < required {
             if reader.pop_frame(&mut self.frame_scratch) {
                 let _ = self.resampler.push_frame(&self.frame_scratch);
@@ -112,6 +197,13 @@ impl AdaptiveInputResampler {
         let desired_scale = (1.0 + error * DRIFT_CORRECTION_STRENGTH).clamp(0.995, 1.005);
         self.ratio_scale += (desired_scale - self.ratio_scale) * DRIFT_SLEW;
         self.resampler.set_ratio_scale(self.ratio_scale);
+    }
+}
+
+fn silence_from(buffers: &mut [Vec<f32>], start: usize, block_size: usize) {
+    for channel in buffers {
+        let end = block_size.min(channel.len());
+        channel[start.min(end)..end].fill(0.0);
     }
 }
 
@@ -134,11 +226,7 @@ pub fn fill_channel_buffers(
         return;
     }
 
-    for channel in channel_buffers.iter_mut() {
-        for sample in channel.iter_mut().take(block_size) {
-            *sample = 0.0;
-        }
-    }
+    silence_from(channel_buffers, 0, block_size);
 }
 
 impl ChannelSource {

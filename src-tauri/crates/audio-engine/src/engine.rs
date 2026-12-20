@@ -17,15 +17,17 @@ use crate::mixing::levels::{
     update_post_fader_channel_levels,
 };
 use crate::mixing::master::{apply_master_limiter, interleave_stereo};
-use crate::mixing::pan::apply_pan;
 use crate::mixing::sends::ChannelSends;
 use crate::routing::{RoutingPlan, RoutingState, SendTapPoint};
+use crate::signal::details::MeterView;
 use crate::signal::SignalState;
 use crate::state::{EngineConfiguration, EngineParameters, SoloMode};
 
 const GAIN_SMOOTH_MS: f32 = 10.0;
 const SWITCH_SMOOTH_MS: f32 = 5.0;
-const CENTER_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+mod stereo;
+use stereo::StereoRouting;
 
 /// One engine-rate frame containing the independent program and monitor paths.
 ///
@@ -73,8 +75,6 @@ pub struct Engine {
     channel_sends: Vec<ChannelSends>,
     bus_smoothing: Vec<BusSmoothing>,
     master_smoothing: MasterSmoothing,
-    channel_solo_gains: Vec<Vec<f32>>,
-    bus_solo_gains: Vec<Vec<f32>>,
     channel_buffers: Vec<Vec<f32>>,
     bus_buffers: Vec<Vec<f32>>,
     master_left: Vec<f32>,
@@ -88,6 +88,7 @@ pub struct Engine {
     program_interleaved: Vec<f32>,
     monitor_interleaved: Vec<f32>,
     output_cursor: usize,
+    program_period_frames: usize,
 }
 
 pub struct EngineHandle {
@@ -102,20 +103,14 @@ struct ChannelSmoothing {
     polarity: Smoother,
     fader: Smoother,
     mute: Smoother,
-    pan_left: Smoother,
-    pan_right: Smoother,
-    route: Smoother,
-    solo: Smoother,
+    stereo: StereoRouting,
 }
 
 struct BusSmoothing {
     polarity: Smoother,
     fader: Smoother,
     mute: Smoother,
-    pan_left: Smoother,
-    pan_right: Smoother,
-    route: Smoother,
-    solo: Smoother,
+    stereo: StereoRouting,
 }
 
 struct MasterSmoothing {
@@ -128,32 +123,24 @@ struct MasterSmoothing {
 }
 
 impl ChannelSmoothing {
-    fn new(sample_rate: u32) -> Self {
-        let (pan_left, pan_right) = apply_pan(0.0);
+    fn new(sample_rate: u32, block_size: usize) -> Self {
         Self {
             input_gain: Smoother::new(1.0, sample_rate, GAIN_SMOOTH_MS),
             polarity: Smoother::new(1.0, sample_rate, GAIN_SMOOTH_MS),
             fader: Smoother::new(1.0, sample_rate, GAIN_SMOOTH_MS),
             mute: Smoother::new(1.0, sample_rate, SWITCH_SMOOTH_MS),
-            pan_left: Smoother::new(pan_left, sample_rate, GAIN_SMOOTH_MS),
-            pan_right: Smoother::new(pan_right, sample_rate, GAIN_SMOOTH_MS),
-            route: Smoother::new(1.0, sample_rate, SWITCH_SMOOTH_MS),
-            solo: Smoother::new(0.0, sample_rate, SWITCH_SMOOTH_MS),
+            stereo: StereoRouting::new(sample_rate, block_size),
         }
     }
 }
 
 impl BusSmoothing {
-    fn new(sample_rate: u32) -> Self {
-        let (pan_left, pan_right) = apply_pan(0.0);
+    fn new(sample_rate: u32, block_size: usize) -> Self {
         Self {
             polarity: Smoother::new(1.0, sample_rate, GAIN_SMOOTH_MS),
             fader: Smoother::new(1.0, sample_rate, GAIN_SMOOTH_MS),
             mute: Smoother::new(1.0, sample_rate, SWITCH_SMOOTH_MS),
-            pan_left: Smoother::new(pan_left, sample_rate, GAIN_SMOOTH_MS),
-            pan_right: Smoother::new(pan_right, sample_rate, GAIN_SMOOTH_MS),
-            route: Smoother::new(1.0, sample_rate, SWITCH_SMOOTH_MS),
-            solo: Smoother::new(0.0, sample_rate, SWITCH_SMOOTH_MS),
+            stereo: StereoRouting::new(sample_rate, block_size),
         }
     }
 }
@@ -179,8 +166,6 @@ impl Engine {
 
         let channel_buffers = (0..channel_count).map(|_| vec![0.0; block_size]).collect();
         let bus_buffers = (0..bus_count).map(|_| vec![0.0; block_size]).collect();
-        let channel_solo_gains = (0..channel_count).map(|_| vec![0.0; block_size]).collect();
-        let bus_solo_gains = (0..bus_count).map(|_| vec![0.0; block_size]).collect();
 
         let parameters = EngineParameters::new(channel_count, bus_count);
         let signal_state = SignalState::new(channel_count, bus_count);
@@ -243,17 +228,15 @@ impl Engine {
             delay: StereoDelay::new(configuration.sample_rate),
             chorus: StereoChorus::new(configuration.sample_rate),
             channel_smoothing: (0..channel_count)
-                .map(|_| ChannelSmoothing::new(configuration.sample_rate))
+                .map(|_| ChannelSmoothing::new(configuration.sample_rate, block_size))
                 .collect(),
             channel_sends: (0..channel_count)
                 .map(|_| ChannelSends::new(bus_count, configuration.sample_rate))
                 .collect(),
             bus_smoothing: (0..bus_count)
-                .map(|_| BusSmoothing::new(configuration.sample_rate))
+                .map(|_| BusSmoothing::new(configuration.sample_rate, block_size))
                 .collect(),
             master_smoothing: MasterSmoothing::new(configuration.sample_rate),
-            channel_solo_gains,
-            bus_solo_gains,
             channel_buffers,
             bus_buffers,
             master_left: vec![0.0; block_size],
@@ -267,6 +250,7 @@ impl Engine {
             program_interleaved: vec![0.0; interleaved_len],
             monitor_interleaved: vec![0.0; interleaved_len],
             output_cursor: interleaved_len,
+            program_period_frames: block_size,
         }
     }
 
@@ -320,7 +304,7 @@ impl Engine {
             // off. Flush its history before a live/empty source reopens program.
             // Do this at the next block's start: finish_input_transition runs
             // before the preceding block has passed through the limiter.
-            self.reset_playback_history();
+            self.reset_processing_history();
         }
         self.last_input_was_playback = is_playback;
 
@@ -369,8 +353,17 @@ impl Engine {
         );
 
         let routing = &self.active_routing;
+        let meter_view = self.signal_state.details.view();
         let (reader, resampler) = match self.input.as_mut() {
-            Some(input) => (Some(&mut input.source), Some(&mut input.resampler)),
+            Some(input) => {
+                input
+                    .resampler
+                    .set_output_period(self.program_period_frames);
+                input
+                    .resampler
+                    .meter_inputs(meter_view == MeterView::Io && input_connected);
+                (Some(&mut input.source), Some(&mut input.resampler))
+            }
             None => (None, None),
         };
         fill_channel_buffers(
@@ -381,10 +374,12 @@ impl Engine {
             self.configuration.block_size,
             self.configuration.channel_count,
         );
-        self.input_fade.fill(&mut self.input_gains);
-        for buffer in &mut self.channel_buffers {
-            for (sample, gain) in buffer.iter_mut().zip(&self.input_gains) {
-                *sample *= *gain;
+        if !self.input_fade.is_settled() || self.input_fade.current() != 1.0 {
+            self.input_fade.fill(&mut self.input_gains);
+            for buffer in &mut self.channel_buffers {
+                for (sample, gain) in buffer.iter_mut().zip(&self.input_gains) {
+                    *sample *= *gain;
+                }
             }
         }
 
@@ -447,15 +442,11 @@ impl Engine {
             }
             update_channel_levels(&self.signal_state.levels, index, buffer);
 
-            smoothing
-                .solo
-                .set_target(if channel.solo() { 1.0 } else { 0.0 });
-            smoothing.solo.fill(&mut self.channel_solo_gains[index]);
-            sum_centered(
+            smoothing.stereo.mix_pfl(
+                channel.solo(),
+                buffer,
                 &mut self.pfl_left,
                 &mut self.pfl_right,
-                buffer,
-                &self.channel_solo_gains[index],
             );
 
             let muted = channel.muted() || channel.group_muted();
@@ -472,26 +463,13 @@ impl Engine {
             let route = &routing.channel_routes[index];
             let channel = &self.active_parameters.channels()[index];
             let smoothing = &mut self.channel_smoothing[index];
-            let (target_left, target_right) = apply_pan(channel.pan());
-            smoothing.pan_left.set_target(target_left);
-            smoothing.pan_right.set_target(target_right);
-            smoothing
-                .route
-                .set_target(if route.to_master { 1.0 } else { 0.0 });
-
-            for (sample_index, &sample) in buffer.iter().enumerate() {
-                let pan_left = smoothing.pan_left.next_value();
-                let pan_right = smoothing.pan_right.next_value();
-                let route_gain = smoothing.route.next_value();
-                if route_gain > 0.0 {
-                    self.master_left[sample_index] += sample * pan_left * route_gain;
-                    self.master_right[sample_index] += sample * pan_right * route_gain;
-                }
-
-                let solo_gain = self.channel_solo_gains[index][sample_index];
-                self.afl_left[sample_index] += sample * pan_left * solo_gain;
-                self.afl_right[sample_index] += sample * pan_right * solo_gain;
-            }
+            smoothing.stereo.mix_output(
+                buffer,
+                channel.pan(),
+                route.to_master,
+                [&mut self.master_left, &mut self.master_right],
+                [&mut self.afl_left, &mut self.afl_right],
+            );
 
             self.channel_sends[index].route_tap(
                 buffer,
@@ -534,15 +512,11 @@ impl Engine {
                 self.rta.process_target(rta_target, bus_buffer);
             }
 
-            smoothing
-                .solo
-                .set_target(if bus.solo() { 1.0 } else { 0.0 });
-            smoothing.solo.fill(&mut self.bus_solo_gains[index]);
-            sum_centered(
+            smoothing.stereo.mix_pfl(
+                bus.solo(),
+                bus_buffer,
                 &mut self.pfl_left,
                 &mut self.pfl_right,
-                bus_buffer,
-                &self.bus_solo_gains[index],
             );
 
             let muted = bus.muted() || bus.group_muted();
@@ -552,36 +526,28 @@ impl Engine {
             apply_smoothed_gain(bus_buffer, &mut smoothing.fader);
             update_bus_levels(&self.signal_state.levels, index, bus_buffer, 1.0, false);
 
-            let (target_left, target_right) = apply_pan(bus.pan());
-            smoothing.pan_left.set_target(target_left);
-            smoothing.pan_right.set_target(target_right);
-            smoothing
-                .route
-                .set_target(if bus_route.to_master { 1.0 } else { 0.0 });
-
-            for (sample_index, &sample) in bus_buffer.iter().enumerate() {
-                let pan_left = smoothing.pan_left.next_value();
-                let pan_right = smoothing.pan_right.next_value();
-                let route_gain = smoothing.route.next_value();
-                if route_gain > 0.0 {
-                    self.master_left[sample_index] += sample * pan_left * route_gain;
-                    self.master_right[sample_index] += sample * pan_right * route_gain;
-                }
-
-                let solo_gain = self.bus_solo_gains[index][sample_index];
-                self.afl_left[sample_index] += sample * pan_left * solo_gain;
-                self.afl_right[sample_index] += sample * pan_right * solo_gain;
-            }
+            smoothing.stereo.mix_output(
+                bus_buffer,
+                bus.pan(),
+                bus_route.to_master,
+                [&mut self.master_left, &mut self.master_right],
+                [&mut self.afl_left, &mut self.afl_right],
+            );
         }
 
         let reverb_parameters = self.active_parameters.reverb();
-        self.reverb.add_return(
+        let meter_fx = meter_view == MeterView::Fx;
+        let mut reverb_peaks = [0.0; 2];
+        let mut delay_peaks = [0.0; 2];
+        let mut chorus_peaks = [0.0; 2];
+        self.reverb.add_return_with_meter(
             self.bus_buffers
                 .get(reverb_parameters.bus_index())
                 .map(Vec::as_slice),
             &mut self.master_left,
             &mut self.master_right,
             reverb_parameters,
+            meter_fx.then_some(&mut reverb_peaks),
         );
 
         // The two new returns use post-fader buses. Restoring a direct
@@ -595,19 +561,26 @@ impl Engine {
                 .map(Vec::as_slice)
         };
         let delay = self.active_parameters.delay().snapshot();
-        self.delay.add_return(
+        self.delay.add_return_with_meter(
             feed(delay.bus_index),
             &mut self.master_left,
             &mut self.master_right,
             delay,
+            meter_fx.then_some(&mut delay_peaks),
         );
         let chorus = self.active_parameters.chorus().snapshot();
-        self.chorus.add_return(
+        self.chorus.add_return_with_meter(
             feed(chorus.bus_index),
             &mut self.master_left,
             &mut self.master_right,
             chorus,
+            meter_fx.then_some(&mut chorus_peaks),
         );
+        if meter_fx {
+            self.signal_state
+                .details
+                .publish_fx(reverb_peaks, delay_peaks, chorus_peaks);
+        }
 
         self.finish_input_transition();
 
@@ -676,13 +649,26 @@ impl Engine {
             &self.monitor_right,
             &mut self.monitor_interleaved,
         );
+        if meter_view == MeterView::Io {
+            // Program can be silent while Main LR and Monitor carry private playback.
+            let inputs = self
+                .input
+                .as_ref()
+                .filter(|_| input_connected)
+                .map_or(&[][..], |input| input.resampler.input_peaks());
+            self.signal_state.details.publish_io(
+                inputs,
+                &self.program_interleaved,
+                &self.monitor_interleaved,
+            );
+        }
 
         if !input_connected {
             self.clear_input_signal_meters();
         }
     }
 
-    fn reset_playback_history(&mut self) {
+    fn reset_processing_history(&mut self) {
         self.channel_eq.reset();
         self.bus_eq.reset();
         self.compressor.reset();
@@ -694,6 +680,40 @@ impl Engine {
         self.chorus.reset();
         self.limiter.reset();
         self.rta.reset();
+    }
+
+    /// The output stream reports its callback duration in engine-rate frames.
+    pub fn set_program_period_frames(&mut self, frames: usize) {
+        self.program_period_frames = frames.max(self.configuration.block_size);
+    }
+
+    /// Called only after retiring the Program device. The file reader retains
+    /// its queue, rate converter and transport clock. Already-rendered frames
+    /// belong to the previous output device regardless of the current source.
+    pub fn suspend_live_input(&mut self) {
+        self.program_period_frames = self.configuration.block_size;
+        if let Some(input) = &mut self.input {
+            if input.source.suspend_live() {
+                input.resampler.reset_live();
+            }
+        }
+        // An input clear can finish before the limiter and effects drain.
+        // Playback may also be disarmed while the engine is stopped. Start
+        // closed so a prior open gate cannot fade out over private playback.
+        self.output_cursor = self.program_interleaved.len();
+        self.program_gain = Smoother::new(0.0, self.configuration.sample_rate, SWITCH_SMOOTH_MS);
+        self.reset_processing_history();
+        self.clear_input_signal_meters();
+        self.signal_state.details.clear();
+        for index in 0..self.configuration.bus_count {
+            self.signal_state.levels.set_bus(index, 0.0, 0.0);
+            self.signal_state
+                .compressor
+                .set_bus_reduction_db(index, 0.0);
+            self.signal_state.expander.set_bus_reduction_db(index, 0.0);
+        }
+        self.signal_state.levels.set_master(0.0, 0.0, 0.0, 0.0);
+        self.signal_state.limiter.set_master_reduction_db(0.0);
     }
 
     fn apply_input_swaps(&mut self) {
@@ -867,16 +887,17 @@ impl Engine {
 }
 
 fn apply_smoothed_gain(buffer: &mut [f32], smoother: &mut Smoother) {
+    if smoother.is_settled() {
+        let gain = smoother.current();
+        if gain != 1.0 {
+            for sample in buffer {
+                *sample *= gain;
+            }
+        }
+        return;
+    }
     for sample in buffer {
         *sample *= smoother.next_value();
-    }
-}
-
-fn sum_centered(left: &mut [f32], right: &mut [f32], source: &[f32], gains: &[f32]) {
-    for index in 0..source.len() {
-        let sample = source[index] * gains[index] * CENTER_GAIN;
-        left[index] += sample;
-        right[index] += sample;
     }
 }
 
@@ -900,6 +921,7 @@ mod tests {
         PlaybackClock,
     };
     use crate::routing::{BusId, ChannelSource, SendTapPoint};
+    use crate::signal::details::{MeterDetails, MeterView};
     use crate::signal::rta::RtaTargetKind;
     use crate::state::{EngineConfiguration, EqBandType, ReverbSnapshot, SoloMode};
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -1079,6 +1101,93 @@ mod tests {
             let frame = engine.next_output_frame();
             assert_eq!(frame.program, frame.monitor);
         }
+    }
+
+    #[test]
+    fn details_measure_inputs_before_patch_and_program_after_playback_gate() {
+        let (mut engine, clock) = engine_with_playback(&[-0.4; 4096]);
+        let signal = engine.signal_state.clone();
+        signal.details.set_view(MeterView::Io);
+        clock.set_playing(true);
+        render_tail(&mut engine, 1024, 1);
+        let Some(MeterDetails::Io {
+            inputs,
+            program,
+            monitor,
+        }) = signal.snapshot().details
+        else {
+            panic!("I/O meters missing");
+        };
+        assert_eq!(inputs, [0.4]);
+        assert_eq!(program, [0.0, 0.0]);
+        assert!(monitor.iter().all(|&peak| peak > 0.2));
+
+        engine
+            .routing
+            .write()
+            .unwrap()
+            .set_channel_source(0, ChannelSource::Off)
+            .unwrap();
+        render_tail(&mut engine, 1024, 1);
+        let snapshot = signal.snapshot();
+        let Some(MeterDetails::Io { inputs, .. }) = snapshot.details else {
+            panic!()
+        };
+        assert_eq!(inputs, [0.4]);
+        assert_eq!(snapshot.levels.channels[0].peak, 0.0);
+    }
+
+    #[test]
+    fn details_meter_wet_returns_without_changing_the_mix() {
+        use crate::state::{ChorusSnapshot, DelaySnapshot};
+
+        let input: Vec<f32> = (0..8192).map(|i| (i as f32 * 0.12).sin() * 0.2).collect();
+        let mut normal = engine_with_input(&input);
+        let mut measured = engine_with_input(&input);
+        let signal = measured.signal_state.clone();
+        signal.details.set_view(MeterView::Fx);
+        for _ in 0..512 {
+            assert_eq!(normal.next_output_frame(), measured.next_output_frame());
+        }
+        // Dry Main LR is already active, but no wet signal exists yet.
+        let Some(MeterDetails::Fx {
+            reverb,
+            delay,
+            chorus,
+        }) = signal.snapshot().details
+        else {
+            panic!()
+        };
+        assert_eq!([reverb, delay, chorus], [[0.0; 2]; 3]);
+        for engine in [&normal, &measured] {
+            enable_reverb(engine);
+            engine.parameters.delay().apply(&DelaySnapshot {
+                enabled: true,
+                time_ms: 50.0,
+                bus_index: 0,
+                ..Default::default()
+            });
+            engine.parameters.chorus().apply(&ChorusSnapshot {
+                enabled: true,
+                bus_index: 0,
+                ..Default::default()
+            });
+        }
+        for _ in 0..7168 {
+            assert_eq!(normal.next_output_frame(), measured.next_output_frame());
+        }
+        let Some(MeterDetails::Fx {
+            reverb,
+            delay,
+            chorus,
+        }) = signal.snapshot().details
+        else {
+            panic!()
+        };
+        for stereo in [reverb, delay, chorus] {
+            assert!(stereo.iter().all(|&peak| peak > 0.0 && peak.is_finite()));
+        }
+        assert!(normal.signal_state.snapshot().details.is_none());
     }
 
     #[test]

@@ -79,12 +79,22 @@ impl Return {
         self.history.reset();
         self.gain = Smoother::new(0.0, self.rate, 10.0);
     }
-    fn mix(&mut self, [l, r]: [f32; 2], left: &mut f32, right: &mut f32) {
+    fn mix(
+        &mut self,
+        [l, r]: [f32; 2],
+        left: &mut f32,
+        right: &mut f32,
+        peaks: &mut Option<&mut [f32; 2]>,
+    ) {
         let mid = (l + r) * 0.5;
         let side = (l - r) * 0.5 * self.width.next_value();
         let gain = self.gain.next_value();
-        *left += (mid + side) * gain;
-        *right += (mid - side) * gain;
+        super::level::sum_wet_return(
+            left,
+            right,
+            [(mid + side) * gain, (mid - side) * gain],
+            peaks,
+        );
     }
 }
 
@@ -120,6 +130,16 @@ impl StereoDelay {
         left: &mut [f32],
         right: &mut [f32],
         p: DelaySnapshot,
+    ) {
+        self.add_return_with_meter(input, left, right, p, None);
+    }
+    pub(crate) fn add_return_with_meter(
+        &mut self,
+        input: Option<&[f32]>,
+        left: &mut [f32],
+        right: &mut [f32],
+        p: DelaySnapshot,
+        mut peaks: Option<&mut [f32; 2]>,
     ) {
         let input = input.filter(|_| p.enabled);
         let active = input.is_some();
@@ -164,7 +184,7 @@ impl StereoDelay {
                 clean(send + fb * self.filtered[1]),
                 clean(fb * self.filtered[0]),
             ]);
-            self.output.mix(wet, l, r);
+            self.output.mix(wet, l, r, &mut peaks);
         }
         if !active && self.output.gain.is_settled() {
             self.reset();
@@ -198,6 +218,16 @@ impl StereoChorus {
         right: &mut [f32],
         p: ChorusSnapshot,
     ) {
+        self.add_return_with_meter(input, left, right, p, None);
+    }
+    pub(crate) fn add_return_with_meter(
+        &mut self,
+        input: Option<&[f32]>,
+        left: &mut [f32],
+        right: &mut [f32],
+        p: ChorusSnapshot,
+        mut peaks: Option<&mut [f32; 2]>,
+    ) {
         let input = input.filter(|_| p.enabled);
         let active = input.is_some();
         if !self.output.start(active, p.return_gain_db, p.width) {
@@ -219,7 +249,7 @@ impl StereoChorus {
                 .and_then(|block| block.get(i))
                 .map_or(0.0, |&sample| clean(sample));
             self.output.history.push([send, 0.0]);
-            self.output.mix(wet, l, r);
+            self.output.mix(wet, l, r, &mut peaks);
         }
         if !active && self.output.gain.is_settled() {
             self.reset();

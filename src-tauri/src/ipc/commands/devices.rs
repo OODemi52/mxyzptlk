@@ -1,4 +1,4 @@
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::app_state::AppState;
 use crate::audio_io::input::InputDeviceInfo;
@@ -25,35 +25,52 @@ pub fn get_audio_io_state(state: State<'_, AppState>) -> Result<AudioIoState, St
     services::devices::get_audio_io_state(state.inner())
 }
 
-#[tauri::command]
-pub fn set_input_device(state: State<'_, AppState>, device_id: String) -> Result<(), String> {
-    services::devices::set_input_device(state.inner(), device_id)
-}
-
-#[tauri::command]
-pub fn clear_input_device(state: State<'_, AppState>) -> Result<(), String> {
-    services::devices::clear_input_device(state.inner())
-}
-
-#[tauri::command]
-pub fn set_output_device(state: State<'_, AppState>, device_id: String) -> Result<(), String> {
-    services::devices::set_output_device(state.inner(), device_id)
-}
-
-#[tauri::command]
-pub fn clear_output_device(state: State<'_, AppState>) -> Result<(), String> {
-    services::devices::clear_output_device(state.inner())
-}
-
-#[tauri::command]
-pub fn set_monitor_output_device(
-    state: State<'_, AppState>,
-    device_id: String,
+// Opening, closing and persisting devices can block on CoreAudio or disk.
+// The service layer serializes input changes and both output changes.
+async fn change_device(
+    app: AppHandle,
+    change: impl FnOnce(&AppState) -> Result<(), String> + Send + 'static,
 ) -> Result<(), String> {
-    services::devices::set_monitor_output_device(state.inner(), device_id)
+    tauri::async_runtime::spawn_blocking(move || change(app.state::<AppState>().inner()))
+        .await
+        .map_err(|error| format!("Audio device change failed: {error}"))?
 }
 
 #[tauri::command]
-pub fn clear_monitor_output_device(state: State<'_, AppState>) -> Result<(), String> {
-    services::devices::clear_monitor_output_device(state.inner())
+pub async fn set_input_device(app: AppHandle, device_id: String) -> Result<(), String> {
+    change_device(app, move |state| {
+        services::devices::set_input_device(state, device_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clear_input_device(app: AppHandle) -> Result<(), String> {
+    change_device(app, services::devices::clear_input_device).await
+}
+
+#[tauri::command]
+pub async fn set_output_device(app: AppHandle, device_id: String) -> Result<(), String> {
+    change_device(app, move |state| {
+        services::devices::set_output_device(state, device_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clear_output_device(app: AppHandle) -> Result<(), String> {
+    change_device(app, services::devices::clear_output_device).await
+}
+
+#[tauri::command]
+pub async fn set_monitor_output_device(app: AppHandle, device_id: String) -> Result<(), String> {
+    change_device(app, move |state| {
+        services::devices::set_monitor_output_device(state, device_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clear_monitor_output_device(app: AppHandle) -> Result<(), String> {
+    change_device(app, services::devices::clear_monitor_output_device).await
 }

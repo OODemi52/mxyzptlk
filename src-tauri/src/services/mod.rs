@@ -8,6 +8,7 @@ pub mod mixer;
 pub mod mute_groups;
 pub mod persistence;
 pub mod playback;
+pub mod processing;
 pub mod profile_files;
 pub mod recording;
 pub mod routing;

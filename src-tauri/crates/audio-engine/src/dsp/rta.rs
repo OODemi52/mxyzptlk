@@ -3,7 +3,7 @@ use std::sync::Arc;
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
 
-use crate::signal::rta::{RtaState, RtaTarget, RtaTargetKind};
+use crate::signal::rta::{RtaState, RtaTarget};
 
 pub struct RtaAnalyzer {
     rta_state: Arc<RtaState>,
@@ -21,7 +21,7 @@ pub struct RtaAnalyzer {
     spectrum: Vec<f32>,
     bins: Vec<f32>,
     smoothed_bins: Vec<f32>,
-    last_target: RtaTarget,
+    last_request: u64,
 }
 
 impl RtaAnalyzer {
@@ -54,7 +54,7 @@ impl RtaAnalyzer {
             spectrum: vec![0.0; fft_size / 2],
             bins: vec![MIN_DB; bin_count],
             smoothed_bins: vec![MIN_DB; bin_count],
-            last_target: RtaTarget::none(),
+            last_request: 0,
         }
     }
 
@@ -65,23 +65,26 @@ impl RtaAnalyzer {
         self.stereo_input = false;
         self.spectrum.fill(0.0);
         self.smoothed_bins.fill(MIN_DB);
-        self.last_target = RtaTarget::none();
+        self.last_request = 0;
         self.rta_state.clear();
     }
 
+    fn begin_request(&mut self, target: RtaTarget) -> bool {
+        let Some(request) = self.rta_state.request_for(target) else {
+            return false;
+        };
+        if request != self.last_request {
+            self.cursor = 0;
+            self.smoothed_bins.fill(MIN_DB);
+            self.last_request = request;
+        }
+        true
+    }
+
     pub fn process_target(&mut self, target: RtaTarget, samples: &[f32]) {
-        if target.kind == RtaTargetKind::None {
+        if !self.begin_request(target) {
             return;
         }
-
-        if target != self.last_target {
-            self.cursor = 0;
-            self.input.fill(0.0);
-            self.input_right.fill(0.0);
-            self.smoothed_bins.fill(MIN_DB);
-            self.last_target = target;
-        }
-
         self.stereo_input = false;
 
         let mut offset = 0;
@@ -101,21 +104,9 @@ impl RtaAnalyzer {
     }
 
     pub fn process_target_stereo(&mut self, target: RtaTarget, left: &[f32], right: &[f32]) {
-        if left.len() != right.len() {
+        if left.len() != right.len() || !self.begin_request(target) {
             return;
         }
-        if target.kind == RtaTargetKind::None {
-            return;
-        }
-
-        if target != self.last_target {
-            self.cursor = 0;
-            self.input.fill(0.0);
-            self.input_right.fill(0.0);
-            self.smoothed_bins.fill(MIN_DB);
-            self.last_target = target;
-        }
-
         self.stereo_input = true;
 
         let mut offset = 0;
@@ -172,7 +163,7 @@ impl RtaAnalyzer {
         }
 
         self.rta_state
-            .set_bins(self.last_target, &self.smoothed_bins);
+            .set_bins(self.last_request, &self.smoothed_bins);
     }
 }
 
@@ -235,6 +226,7 @@ mod tests {
     #[test]
     fn processing_reuses_all_work_buffers() {
         let state = Arc::new(RtaState::new(48));
+        state.set_target(RtaTargetKind::Channel, 0);
         let mut analyzer = RtaAnalyzer::new(state, 48_000);
         let pointers = (
             analyzer.fft_buffer.as_ptr(),
@@ -280,6 +272,27 @@ mod tests {
     }
 
     const MIN_DB: f32 = -80.0;
+
+    #[test]
+    fn reopening_the_same_rta_source_waits_for_a_fresh_window() {
+        let state = Arc::new(RtaState::new(48));
+        let mut analyzer = RtaAnalyzer::new(state.clone(), 48_000);
+        state.set_target(RtaTargetKind::Channel, 11);
+        let source = state.target();
+        analyzer.process_target(source, &[0.5; 1536]);
+        assert!(state.snapshot().bins.iter().any(|v| *v > MIN_DB));
+        let old = analyzer.last_request;
+        state.set_target(RtaTargetKind::None, 0);
+        state.set_target(source.kind, source.index);
+        // A completed FFT from the first visit can arrive after the next request.
+        state.set_bins(old, &[0.0; 48]);
+        assert!(state.snapshot().bins.is_empty());
+        analyzer.process_target(source, &[0.0; 512]);
+        assert!(state.snapshot().bins.is_empty());
+        state.set_target(source.kind, source.index);
+        analyzer.process_target(source, &[0.0; 512]);
+        assert_eq!(state.snapshot().bins, [MIN_DB; 48]);
+    }
 
     #[test]
     fn stale_audio_block_cannot_reselect_a_channel_or_relabel_its_spectrum() {

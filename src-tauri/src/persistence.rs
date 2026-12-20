@@ -12,6 +12,8 @@ use tauri::Manager;
 use crate::linking::LinkingSnapshot;
 use crate::mute_groups::MuteGroupsSnapshot;
 
+mod strip_labels;
+
 const SCHEMA_VERSION: u32 = 2;
 const STATE_FILE_NAME: &str = "state-v1.json";
 const CURRENT_APP_IDENTIFIER: &str = "com.mxyzptlk.mixer";
@@ -21,6 +23,7 @@ static FILE_NONCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MixProfile {
     pub engine: EngineStateSnapshot,
+    #[serde(with = "strip_labels")]
     pub routing: RoutingSnapshot,
     #[serde(default)]
     pub linking: LinkingSnapshot,
@@ -77,6 +80,14 @@ impl Default for PersistedState {
     }
 }
 
+impl PersistedState {
+    pub(crate) fn disarm_devices(&mut self) {
+        self.selected_input_device_id = None;
+        self.selected_output_device_id = None;
+        self.selected_monitor_device_id = None;
+    }
+}
+
 pub fn state_file_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     let config_dir = app_handle
         .path()
@@ -86,23 +97,26 @@ pub fn state_file_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String>
 }
 
 pub fn migrate_legacy_app_state(new_path: &Path) -> Result<bool, String> {
-    if new_path.exists() {
+    if new_path.exists() || backup_path(new_path).exists() {
         return Ok(false);
     }
 
     let Some(legacy_path) = legacy_state_file_path(new_path) else {
         return Ok(false);
     };
-    let Some(state) = load_state_for_copy(&legacy_path)? else {
+    let Some(mut state) = load_state_for_copy(&legacy_path)? else {
         return Ok(false);
     };
 
     // Re-check immediately before the write so an already-started second
     // instance cannot normally replace state created under the new identity.
-    if new_path.exists() {
+    if new_path.exists() || backup_path(new_path).exists() {
         return Ok(false);
     }
 
+    // A previous application identity is a source of mixes, not permission
+    // to reconnect hardware. Save this way even if startup is interrupted.
+    state.disarm_devices();
     save(new_path, &state)?;
     tracing::info!(
         from = %legacy_path.display(),
@@ -112,37 +126,71 @@ pub fn migrate_legacy_app_state(new_path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-pub fn load_or_default(path: &Path) -> PersistedState {
-    match load_state_file(path) {
-        Ok((state, changed)) => {
-            if changed {
-                if let Err(error) = save(path, &state) {
-                    tracing::warn!(%error, path = %path.display(), "Failed to persist migrated mixer state");
-                }
+/// Verify the actual mix before any migration or autosave can replace a good
+/// backup. Only an explicit, valid primary session may reconnect devices.
+pub(crate) fn load_for_startup(
+    path: &Path,
+    validate: impl Fn(&MixProfile) -> Result<(), String>,
+) -> (PersistedState, Option<&'static str>) {
+    let backup = backup_path(path);
+    let mut library: Option<PersistedState> = None;
+    let mut found = false;
+    for (candidate, from_backup) in [(path, false), (backup.as_path(), true)] {
+        let file = match load_state_file(candidate) {
+            Ok(file) => file,
+            Err(LoadError::NotFound) => continue,
+            Err(error) => {
+                found = true;
+                handle_load_error(candidate, error, "mixer state");
+                continue;
             }
-            return state;
+        };
+        found = true;
+        let mut state = file.state;
+        let checked = state
+            .last_session
+            .as_ref()
+            .ok_or_else(|| "missing last mixer session".to_string())
+            .and_then(&validate);
+        if let Err(error) = checked {
+            tracing::warn!(%error, path = %candidate.display(), "Preserving unusable mixer session for recovery");
+            quarantine_invalid_file(candidate);
+            // Preserve the latest named profiles even if the live mix failed.
+            state.last_session = None;
+            library.get_or_insert(state);
+            continue;
         }
-        Err(error) => handle_load_error(path, error, "mixer state"),
+
+        let warning = if from_backup {
+            if let Some(mut current) = library {
+                current.last_session = state.last_session;
+                state = current;
+            }
+            Some("Backup mix restored · devices off")
+        } else if file.legacy {
+            Some("Older mix restored · devices off")
+        } else {
+            None
+        };
+        if warning.is_some() {
+            state.disarm_devices();
+        }
+        if file.changed || warning.is_some() {
+            if let Err(error) = save(path, &state) {
+                tracing::warn!(%error, path = %path.display(), "Failed to persist recovered mixer state");
+            }
+        }
+        return (state, warning);
     }
 
-    let backup_path = backup_path(path);
-    match load_state_file(&backup_path) {
-        Ok((state, _)) => {
-            tracing::warn!(
-                path = %path.display(),
-                backup = %backup_path.display(),
-                "Recovered mixer state from the backup file"
-            );
-            if let Err(error) = save(path, &state) {
-                tracing::warn!(%error, path = %path.display(), "Failed to restore recovered mixer state to the primary file");
-            }
-            state
-        }
-        Err(error) => {
-            handle_load_error(&backup_path, error, "mixer state backup");
-            PersistedState::default()
-        }
-    }
+    let mut state = library.unwrap_or_default();
+    state.disarm_devices();
+    (state, found.then_some("Mix unavailable · outputs muted"))
+}
+
+#[cfg(test)]
+pub fn load_or_default(path: &Path) -> PersistedState {
+    load_for_startup(path, |_| Ok(())).0
 }
 
 pub fn save(path: &Path, state: &PersistedState) -> Result<(), String> {
@@ -198,7 +246,13 @@ enum LoadError {
     UnsupportedSchema(u32),
 }
 
-fn load_state_file(path: &Path) -> Result<(PersistedState, bool), LoadError> {
+struct StateFile {
+    state: PersistedState,
+    changed: bool,
+    legacy: bool,
+}
+
+fn load_state_file(path: &Path) -> Result<StateFile, LoadError> {
     let bytes = fs::read(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             LoadError::NotFound
@@ -209,7 +263,7 @@ fn load_state_file(path: &Path) -> Result<(PersistedState, bool), LoadError> {
     let mut state =
         serde_json::from_slice::<PersistedState>(&bytes).map_err(LoadError::InvalidJson)?;
 
-    let mut changed = match state.schema_version {
+    let legacy = match state.schema_version {
         SCHEMA_VERSION => false,
         1 => {
             tracing::info!(path = %path.display(), "Migrated persisted mixer state from schema 1 to schema 2");
@@ -218,7 +272,10 @@ fn load_state_file(path: &Path) -> Result<(PersistedState, bool), LoadError> {
         version => return Err(LoadError::UnsupportedSchema(version)),
     };
 
-    if state.last_session.is_none() {
+    // Device-bound profiles only describe a schema-one session. When a
+    // current file loses last_session, prefer the actual previous save over
+    // a possibly years-old device profile still present in the library.
+    if legacy && state.last_session.is_none() {
         state.last_session = state
             .selected_input_device_id
             .as_ref()
@@ -231,12 +288,15 @@ fn load_state_file(path: &Path) -> Result<(PersistedState, bool), LoadError> {
                     .max_by_key(|profile| profile.updated_at_epoch_ms)
                     .cloned()
             });
-        changed |= state.last_session.is_some();
     }
 
     state.schema_version = SCHEMA_VERSION;
-    changed |= clear_all_solos(&mut state);
-    Ok((state, changed))
+    let changed = clear_all_solos(&mut state) || legacy;
+    Ok(StateFile {
+        state,
+        changed,
+        legacy,
+    })
 }
 
 fn legacy_state_file_path(new_path: &Path) -> Option<PathBuf> {
@@ -254,11 +314,17 @@ fn legacy_state_file_path(new_path: &Path) -> Option<PathBuf> {
 }
 
 fn load_state_for_copy(path: &Path) -> Result<Option<PersistedState>, String> {
+    let backup = backup_path(path);
+    let found = path.exists() || backup.exists();
     if let Some(state) = load_migration_candidate(path, "legacy mixer state")? {
         return Ok(Some(state));
     }
 
-    load_migration_candidate(&backup_path(path), "legacy mixer state backup")
+    let saved = load_migration_candidate(&backup, "legacy mixer state backup")?;
+    if found && saved.is_none() {
+        return Err("No readable legacy mixer state remained".into());
+    }
+    Ok(saved)
 }
 
 fn load_migration_candidate(
@@ -266,7 +332,7 @@ fn load_migration_candidate(
     description: &str,
 ) -> Result<Option<PersistedState>, String> {
     match load_state_file(path) {
-        Ok((state, _)) => Ok(Some(state)),
+        Ok(file) => Ok(Some(file.state)),
         Err(LoadError::NotFound) => Ok(None),
         Err(LoadError::Read(error)) => Err(format!(
             "failed to read {description} at {}: {error}",
@@ -407,7 +473,7 @@ impl Drop for TemporaryFile {
     }
 }
 
-fn quarantine_invalid_file(path: &Path) {
+pub(crate) fn quarantine_invalid_file(path: &Path) {
     if !path.exists() {
         return;
     }
@@ -527,6 +593,7 @@ mod tests {
             serde_json::from_slice(&fs::read(&new_path).expect("read copied state"))
                 .expect("decode copied state");
         assert_eq!(migrated.schema_version, SCHEMA_VERSION);
+        assert!(migrated.selected_input_device_id.is_none());
         assert_eq!(
             migrated
                 .last_session
@@ -579,6 +646,27 @@ mod tests {
                 .updated_at_epoch_ms,
             20
         );
+    }
+
+    #[test]
+    fn current_backup_takes_precedence_over_a_legacy_app_identity() {
+        let directory = TestDirectory::new("identity-current-backup");
+        let legacy = identity_state_path(&directory, LEGACY_APP_IDENTIFIER);
+        let path = identity_state_path(&directory, CURRENT_APP_IDENTIFIER);
+        let mut state = PersistedState {
+            last_session: Some(profile(10, false)),
+            selected_output_device_id: Some("old-program".into()),
+            ..PersistedState::default()
+        };
+        save(&legacy, &state).unwrap();
+        state.last_session = Some(profile(20, false));
+        save(&backup_path(&path), &state).unwrap();
+
+        assert!(!migrate_legacy_app_state(&path).unwrap());
+        let (saved, warning) = load_for_startup(&path, |_| Ok(()));
+        assert!(warning.unwrap().contains("Backup"));
+        assert!(saved.selected_output_device_id.is_none());
+        assert_eq!(saved.last_session.unwrap().updated_at_epoch_ms, 20);
     }
 
     #[test]
@@ -645,7 +733,9 @@ mod tests {
         )
         .expect("write schema one fixture");
 
-        let migrated = load_or_default(&path);
+        let (migrated, warning) = load_for_startup(&path, |_| Ok(()));
+        assert!(warning.unwrap().contains("Older"));
+        assert!(migrated.selected_input_device_id.is_none());
 
         assert_eq!(migrated.schema_version, SCHEMA_VERSION);
         assert_eq!(
@@ -715,6 +805,27 @@ mod tests {
                 .updated_at_epoch_ms,
             20
         );
+    }
+
+    #[test]
+    fn missing_current_session_does_not_overwrite_a_real_backup_with_a_legacy_device_profile() {
+        let directory = TestDirectory::new("missing-current");
+        let path = directory.state_path();
+        let mut state = PersistedState {
+            last_session: Some(profile(20, false)),
+            selected_input_device_id: Some("card".into()),
+            ..PersistedState::default()
+        };
+        save(&path, &state).unwrap();
+        state.last_session = None;
+        state.profiles.insert("card".into(), profile(10, false));
+        save(&path, &state).unwrap();
+
+        let (saved, warning) = load_for_startup(&path, |_| Ok(()));
+        assert!(warning.unwrap().contains("Backup"));
+        assert!(saved.selected_input_device_id.is_none());
+        assert_eq!(saved.last_session.unwrap().updated_at_epoch_ms, 20);
+        assert_eq!(saved.profiles["card"].updated_at_epoch_ms, 10);
     }
 
     #[test]

@@ -1,8 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
@@ -10,11 +8,12 @@ use cpal::{
     SupportedStreamConfigRange,
 };
 use serde::Serialize;
-use tracing::{info, warn};
+use tracing::info;
 
+use mxyzptlk_audio_engine::io::{LiveBufferLimits, LiveBufferSizer};
 use mxyzptlk_audio_engine::{Engine, FrameResampler};
 
-use super::{format_rank, AudioDeviceStatus, AudioIoState};
+use super::{AudioDeviceStatus, AudioIoState};
 
 pub struct OutputSetup {
     pub device: cpal::Device,
@@ -31,13 +30,21 @@ pub struct OutputDeviceInfo {
     pub is_default: bool,
 }
 
+#[derive(Clone, Copy)]
+struct OutputFormat {
+    sample_rate: u32,
+    channels: usize,
+}
+
 pub struct OutputStream {
     _stream: Stream,
 }
 
+#[derive(Clone)]
 struct CallbackToken {
     generation: u64,
     active_generation: Arc<AtomicU64>,
+    completed_frames: Arc<AtomicU64>,
 }
 
 impl CallbackToken {
@@ -68,8 +75,13 @@ pub struct MonitorBridge {
     read_index: AtomicUsize,
     enabled: AtomicBool,
     generation: AtomicU64,
+    program_period_frames: AtomicUsize,
+    target_frames: AtomicUsize,
+    primed: AtomicBool,
     dropped_frames: AtomicU64,
     underflow_frames: AtomicU64,
+    pub(crate) program_overloads: AtomicU64,
+    pub(crate) monitor_overloads: AtomicU64,
 }
 
 impl MonitorBridge {
@@ -86,8 +98,13 @@ impl MonitorBridge {
             read_index: AtomicUsize::new(0),
             enabled: AtomicBool::new(false),
             generation: AtomicU64::new(0),
+            program_period_frames: AtomicUsize::new(0),
+            target_frames: AtomicUsize::new(0),
+            primed: AtomicBool::new(false),
             dropped_frames: AtomicU64::new(0),
             underflow_frames: AtomicU64::new(0),
+            program_overloads: AtomicU64::new(0),
+            monitor_overloads: AtomicU64::new(0),
         }
     }
 
@@ -107,7 +124,9 @@ impl MonitorBridge {
     }
 
     pub fn invalidate(&self) {
+        self.program_period_frames.store(0, Ordering::Relaxed);
         self.generation.fetch_add(1, Ordering::AcqRel);
+        self.primed.store(false, Ordering::Relaxed);
     }
 
     fn generation(&self) -> u64 {
@@ -169,6 +188,14 @@ impl MonitorBridge {
         )
     }
 
+    pub fn target_frames(&self) -> usize {
+        self.target_frames.load(Ordering::Relaxed)
+    }
+
+    pub fn primed(&self) -> bool {
+        self.primed.load(Ordering::Relaxed)
+    }
+
     fn push(&self, frame: [f32; 2]) -> bool {
         if !self.enabled.load(Ordering::Acquire) {
             return false;
@@ -207,336 +234,8 @@ impl MonitorBridge {
     }
 }
 
-pub struct OutputManager {
-    sender: Sender<OutputCommand>,
-    thread: Option<JoinHandle<()>>,
-}
-
-enum OutputCommand {
-    Select {
-        device_id: String,
-        reply: Sender<Result<(), String>>,
-    },
-    Clear {
-        reply: Sender<()>,
-    },
-    StreamFailed {
-        generation: u64,
-        error: String,
-    },
-    Shutdown,
-}
-
-struct ActiveOutput {
-    device_id: String,
-    generation: u64,
-    _stream: OutputStream,
-}
-
-struct RetryState {
-    device_id: String,
-    generation: u64,
-    attempt: u32,
-    deadline: Instant,
-}
-
-impl OutputManager {
-    pub fn select_device(&self, device_id: String) -> Result<(), String> {
-        let (reply, receiver) = channel();
-        self.sender
-            .send(OutputCommand::Select { device_id, reply })
-            .map_err(|_| "output manager is unavailable".to_string())?;
-        receiver
-            .recv()
-            .map_err(|_| "output manager stopped before replying".to_string())?
-    }
-
-    pub fn clear_device(&self) -> Result<(), String> {
-        let (reply, receiver) = channel();
-        self.sender
-            .send(OutputCommand::Clear { reply })
-            .map_err(|_| "output manager is unavailable".to_string())?;
-        receiver
-            .recv()
-            .map_err(|_| "output manager stopped before replying".to_string())
-    }
-}
-
-impl Drop for OutputManager {
-    fn drop(&mut self) {
-        let _ = self.sender.send(OutputCommand::Shutdown);
-        if let Some(thread) = self.thread.take() {
-            if thread.thread().id() != thread::current().id() {
-                let _ = thread.join();
-            }
-        }
-    }
-}
-
-pub fn spawn_output_manager(
-    engine: Arc<Mutex<Engine>>,
-    engine_sample_rate: u32,
-    audio_io_state: Arc<Mutex<AudioIoState>>,
-    monitor_bridge: Arc<MonitorBridge>,
-) -> OutputManager {
-    let (sender, receiver) = channel();
-    let error_sender = sender.clone();
-    let active_generation = Arc::new(AtomicU64::new(0));
-    let thread = thread::Builder::new()
-        .name("mxyzptlk-output-manager".to_string())
-        .spawn(move || {
-            run_output_manager(
-                receiver,
-                error_sender,
-                engine,
-                engine_sample_rate,
-                audio_io_state,
-                monitor_bridge,
-                active_generation,
-            );
-        })
-        .expect("failed to start output manager");
-
-    OutputManager {
-        sender,
-        thread: Some(thread),
-    }
-}
-
-fn run_output_manager(
-    receiver: Receiver<OutputCommand>,
-    sender: Sender<OutputCommand>,
-    engine: Arc<Mutex<Engine>>,
-    engine_sample_rate: u32,
-    audio_io_state: Arc<Mutex<AudioIoState>>,
-    monitor_bridge: Arc<MonitorBridge>,
-    active_generation: Arc<AtomicU64>,
-) {
-    let mut generation = 0_u64;
-    let mut active: Option<ActiveOutput> = None;
-    let mut retry: Option<RetryState> = None;
-
-    loop {
-        let command = if let Some(pending) = retry.as_ref() {
-            let wait = pending.deadline.saturating_duration_since(Instant::now());
-            match receiver.recv_timeout(wait) {
-                Ok(command) => Some(command),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        } else {
-            match receiver.recv() {
-                Ok(command) => Some(command),
-                Err(_) => break,
-            }
-        };
-
-        if let Some(command) = command {
-            match command {
-                OutputCommand::Select { device_id, reply } => {
-                    generation = generation.wrapping_add(1).max(1);
-                    retry = None;
-                    active_generation.store(generation, Ordering::Release);
-
-                    // The old callback must be fully retired before a new callback can
-                    // consume engine frames.
-                    drop(active.take());
-                    monitor_bridge.invalidate();
-                    set_output_starting(&audio_io_state, &device_id, generation);
-
-                    match open_output(
-                        &device_id,
-                        generation,
-                        &sender,
-                        engine.clone(),
-                        engine_sample_rate,
-                        monitor_bridge.clone(),
-                        active_generation.clone(),
-                    ) {
-                        Ok((stream, sample_rate)) => {
-                            set_output_running(
-                                &audio_io_state,
-                                &device_id,
-                                generation,
-                                sample_rate,
-                                engine_sample_rate,
-                                false,
-                            );
-                            active = Some(ActiveOutput {
-                                device_id,
-                                generation,
-                                _stream: stream,
-                            });
-                            let _ = reply.send(Ok(()));
-                        }
-                        Err(error) => {
-                            let attempt = 1;
-                            warn!(%device_id, %error, attempt, "Failed to start selected output; retrying exact device");
-                            set_output_recovering(
-                                &audio_io_state,
-                                &device_id,
-                                generation,
-                                attempt,
-                                &error,
-                            );
-                            retry = Some(RetryState {
-                                device_id,
-                                generation,
-                                attempt,
-                                deadline: Instant::now() + retry_delay(attempt),
-                            });
-                            let _ = reply.send(Err(error));
-                        }
-                    }
-                }
-                OutputCommand::Clear { reply } => {
-                    generation = generation.wrapping_add(1).max(1);
-                    retry = None;
-                    active_generation.store(0, Ordering::Release);
-                    monitor_bridge.invalidate();
-                    // Dropping the stream here retires the sole engine consumer
-                    // before the synchronous clear command returns.
-                    drop(active.take());
-                    set_output_stopped(&audio_io_state, generation);
-                    let _ = reply.send(());
-                }
-                OutputCommand::StreamFailed {
-                    generation: failed_generation,
-                    error,
-                } => {
-                    let is_current = active
-                        .as_ref()
-                        .map(|output| output.generation == failed_generation)
-                        .unwrap_or(false);
-                    if !is_current {
-                        continue;
-                    }
-
-                    let Some(failed) = active.take() else {
-                        continue;
-                    };
-                    active_generation.store(0, Ordering::Release);
-                    monitor_bridge.invalidate();
-                    let attempt = 1;
-                    warn!(
-                        device_id = %failed.device_id,
-                        generation = failed_generation,
-                        %error,
-                        "Output stream failed; retrying exact device"
-                    );
-                    set_output_recovering(
-                        &audio_io_state,
-                        &failed.device_id,
-                        failed_generation,
-                        attempt,
-                        &error,
-                    );
-                    retry = Some(RetryState {
-                        device_id: failed.device_id,
-                        generation: failed_generation,
-                        attempt,
-                        deadline: Instant::now() + retry_delay(attempt),
-                    });
-                }
-                OutputCommand::Shutdown => {
-                    active_generation.store(0, Ordering::Release);
-                    break;
-                }
-            }
-            continue;
-        }
-
-        let Some(mut pending) = retry.take() else {
-            continue;
-        };
-        if pending.generation != generation {
-            continue;
-        }
-        active_generation.store(pending.generation, Ordering::Release);
-
-        match open_output(
-            &pending.device_id,
-            pending.generation,
-            &sender,
-            engine.clone(),
-            engine_sample_rate,
-            monitor_bridge.clone(),
-            active_generation.clone(),
-        ) {
-            Ok((stream, sample_rate)) => {
-                info!(
-                    device_id = %pending.device_id,
-                    generation = pending.generation,
-                    attempts = pending.attempt,
-                    "Output device recovered"
-                );
-                set_output_running(
-                    &audio_io_state,
-                    &pending.device_id,
-                    pending.generation,
-                    sample_rate,
-                    engine_sample_rate,
-                    true,
-                );
-                active = Some(ActiveOutput {
-                    device_id: pending.device_id,
-                    generation: pending.generation,
-                    _stream: stream,
-                });
-            }
-            Err(error) => {
-                pending.attempt = pending.attempt.saturating_add(1);
-                warn!(
-                    device_id = %pending.device_id,
-                    generation = pending.generation,
-                    attempt = pending.attempt,
-                    %error,
-                    "Output recovery attempt failed"
-                );
-                set_output_recovering(
-                    &audio_io_state,
-                    &pending.device_id,
-                    pending.generation,
-                    pending.attempt,
-                    &error,
-                );
-                pending.deadline = Instant::now() + retry_delay(pending.attempt);
-                retry = Some(pending);
-            }
-        }
-    }
-
-    active_generation.store(0, Ordering::Release);
-    monitor_bridge.invalidate();
-}
-
-fn open_output(
-    device_id: &str,
-    generation: u64,
-    sender: &Sender<OutputCommand>,
-    engine: Arc<Mutex<Engine>>,
-    engine_sample_rate: u32,
-    monitor_bridge: Arc<MonitorBridge>,
-    active_generation: Arc<AtomicU64>,
-) -> Result<(OutputStream, u32), String> {
-    let setup = select_output_setup(device_id, engine_sample_rate)?;
-    let sample_rate = setup.sample_rate;
-    let error_sender = sender.clone();
-    let stream = start_output(
-        engine,
-        setup,
-        engine_sample_rate,
-        monitor_bridge,
-        CallbackToken {
-            generation,
-            active_generation,
-        },
-        move |error| {
-            let _ = error_sender.send(OutputCommand::StreamFailed { generation, error });
-        },
-    )?;
-    Ok((stream, sample_rate))
-}
+mod manager;
+pub use manager::{spawn_monitor_output_manager, spawn_output_manager, OutputManager};
 
 fn retry_delay(attempt: u32) -> Duration {
     let exponent = attempt.saturating_sub(1).min(6);
@@ -551,6 +250,7 @@ fn set_output_starting(state: &Arc<Mutex<AudioIoState>>, device_id: &str, genera
         state.output_retry_attempt = 0;
         state.output_generation = generation;
         state.output_sample_rate = None;
+        state.output_channels = None;
         state.output_resampling_active = false;
     }
 }
@@ -559,7 +259,7 @@ fn set_output_running(
     state: &Arc<Mutex<AudioIoState>>,
     device_id: &str,
     generation: u64,
-    sample_rate: u32,
+    format: OutputFormat,
     engine_sample_rate: u32,
     recovered: bool,
 ) {
@@ -569,8 +269,9 @@ fn set_output_running(
         state.output_error = None;
         state.output_retry_attempt = 0;
         state.output_generation = generation;
-        state.output_sample_rate = Some(sample_rate);
-        state.output_resampling_active = sample_rate != engine_sample_rate;
+        state.output_sample_rate = Some(format.sample_rate);
+        state.output_channels = Some(format.channels);
+        state.output_resampling_active = format.sample_rate != engine_sample_rate;
         if recovered {
             state.output_last_recovered_at_epoch_ms = Some(now_epoch_ms());
         }
@@ -585,12 +286,16 @@ fn set_output_recovering(
     error: &str,
 ) {
     if let Ok(mut state) = state.lock() {
+        if state.output_status == AudioDeviceStatus::Running {
+            state.output_stream_errors = state.output_stream_errors.saturating_add(1);
+        }
         state.selected_output_device_id = Some(device_id.to_string());
         state.output_status = AudioDeviceStatus::Recovering;
         state.output_error = Some(error.to_string());
         state.output_retry_attempt = attempt;
         state.output_generation = generation;
         state.output_sample_rate = None;
+        state.output_channels = None;
         state.output_resampling_active = false;
     }
 }
@@ -603,6 +308,7 @@ fn set_output_stopped(state: &Arc<Mutex<AudioIoState>>, generation: u64) {
         state.output_retry_attempt = 0;
         state.output_generation = generation;
         state.output_sample_rate = None;
+        state.output_channels = None;
         state.output_resampling_active = false;
     }
 }
@@ -614,314 +320,6 @@ fn now_epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
-pub struct MonitorOutputManager {
-    sender: Sender<MonitorCommand>,
-    thread: Option<JoinHandle<()>>,
-}
-
-enum MonitorCommand {
-    Select {
-        device_id: String,
-        reply: Sender<Result<(), String>>,
-    },
-    Clear {
-        reply: Sender<()>,
-    },
-    StreamFailed {
-        generation: u64,
-        error: String,
-    },
-    Shutdown,
-}
-
-struct ActiveMonitor {
-    device_id: String,
-    generation: u64,
-    _stream: OutputStream,
-}
-
-impl MonitorOutputManager {
-    pub fn select_device(&self, device_id: String) -> Result<(), String> {
-        let (reply, receiver) = channel();
-        self.sender
-            .send(MonitorCommand::Select { device_id, reply })
-            .map_err(|_| "monitor output manager is unavailable".to_string())?;
-        receiver
-            .recv()
-            .map_err(|_| "monitor output manager stopped before replying".to_string())?
-    }
-
-    pub fn clear_device(&self) -> Result<(), String> {
-        let (reply, receiver) = channel();
-        self.sender
-            .send(MonitorCommand::Clear { reply })
-            .map_err(|_| "monitor output manager is unavailable".to_string())?;
-        receiver
-            .recv()
-            .map_err(|_| "monitor output manager stopped before replying".to_string())
-    }
-}
-
-impl Drop for MonitorOutputManager {
-    fn drop(&mut self) {
-        let _ = self.sender.send(MonitorCommand::Shutdown);
-        if let Some(thread) = self.thread.take() {
-            if thread.thread().id() != thread::current().id() {
-                let _ = thread.join();
-            }
-        }
-    }
-}
-
-pub fn spawn_monitor_output_manager(
-    engine_sample_rate: u32,
-    audio_io_state: Arc<Mutex<AudioIoState>>,
-    monitor_bridge: Arc<MonitorBridge>,
-) -> MonitorOutputManager {
-    let (sender, receiver) = channel();
-    let error_sender = sender.clone();
-    let active_generation = Arc::new(AtomicU64::new(0));
-    let thread = thread::Builder::new()
-        .name("mxyzptlk-monitor-output-manager".to_string())
-        .spawn(move || {
-            run_monitor_output_manager(
-                receiver,
-                error_sender,
-                engine_sample_rate,
-                audio_io_state,
-                monitor_bridge,
-                active_generation,
-            );
-        })
-        .expect("failed to start monitor output manager");
-
-    MonitorOutputManager {
-        sender,
-        thread: Some(thread),
-    }
-}
-
-fn run_monitor_output_manager(
-    receiver: Receiver<MonitorCommand>,
-    sender: Sender<MonitorCommand>,
-    engine_sample_rate: u32,
-    audio_io_state: Arc<Mutex<AudioIoState>>,
-    monitor_bridge: Arc<MonitorBridge>,
-    active_generation: Arc<AtomicU64>,
-) {
-    let mut generation = 0_u64;
-    let mut active: Option<ActiveMonitor> = None;
-    let mut retry: Option<RetryState> = None;
-
-    loop {
-        let command = if let Some(pending) = retry.as_ref() {
-            let wait = pending.deadline.saturating_duration_since(Instant::now());
-            match receiver.recv_timeout(wait) {
-                Ok(command) => Some(command),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        } else {
-            match receiver.recv() {
-                Ok(command) => Some(command),
-                Err(_) => break,
-            }
-        };
-
-        if let Some(command) = command {
-            match command {
-                MonitorCommand::Select { device_id, reply } => {
-                    generation = generation.wrapping_add(1).max(1);
-                    retry = None;
-                    active_generation.store(generation, Ordering::Release);
-                    monitor_bridge.set_enabled(false);
-                    drop(active.take());
-                    set_monitor_starting(&audio_io_state, &device_id, generation);
-
-                    match open_monitor_output(
-                        &device_id,
-                        generation,
-                        &sender,
-                        engine_sample_rate,
-                        monitor_bridge.clone(),
-                        active_generation.clone(),
-                    ) {
-                        Ok((stream, sample_rate)) => {
-                            monitor_bridge.set_enabled(true);
-                            set_monitor_running(
-                                &audio_io_state,
-                                &device_id,
-                                generation,
-                                sample_rate,
-                                engine_sample_rate,
-                                false,
-                            );
-                            active = Some(ActiveMonitor {
-                                device_id,
-                                generation,
-                                _stream: stream,
-                            });
-                            let _ = reply.send(Ok(()));
-                        }
-                        Err(error) => {
-                            let attempt = 1;
-                            warn!(%device_id, %error, attempt, "Failed to start monitor output; retrying exact device");
-                            set_monitor_recovering(
-                                &audio_io_state,
-                                &device_id,
-                                generation,
-                                attempt,
-                                &error,
-                            );
-                            retry = Some(RetryState {
-                                device_id,
-                                generation,
-                                attempt,
-                                deadline: Instant::now() + retry_delay(attempt),
-                            });
-                            let _ = reply.send(Err(error));
-                        }
-                    }
-                }
-                MonitorCommand::Clear { reply } => {
-                    generation = generation.wrapping_add(1).max(1);
-                    retry = None;
-                    active_generation.store(0, Ordering::Release);
-                    monitor_bridge.set_enabled(false);
-                    drop(active.take());
-                    set_monitor_stopped(&audio_io_state, generation);
-                    let _ = reply.send(());
-                }
-                MonitorCommand::StreamFailed {
-                    generation: failed_generation,
-                    error,
-                } => {
-                    let is_current = active
-                        .as_ref()
-                        .map(|output| output.generation == failed_generation)
-                        .unwrap_or(false);
-                    if !is_current {
-                        continue;
-                    }
-
-                    let Some(failed) = active.take() else {
-                        continue;
-                    };
-                    active_generation.store(0, Ordering::Release);
-                    monitor_bridge.set_enabled(false);
-                    let attempt = 1;
-                    warn!(
-                        device_id = %failed.device_id,
-                        generation = failed_generation,
-                        %error,
-                        "Monitor output failed; program output remains active"
-                    );
-                    set_monitor_recovering(
-                        &audio_io_state,
-                        &failed.device_id,
-                        failed_generation,
-                        attempt,
-                        &error,
-                    );
-                    retry = Some(RetryState {
-                        device_id: failed.device_id,
-                        generation: failed_generation,
-                        attempt,
-                        deadline: Instant::now() + retry_delay(attempt),
-                    });
-                }
-                MonitorCommand::Shutdown => {
-                    active_generation.store(0, Ordering::Release);
-                    monitor_bridge.set_enabled(false);
-                    break;
-                }
-            }
-            continue;
-        }
-
-        let Some(mut pending) = retry.take() else {
-            continue;
-        };
-        if pending.generation != generation {
-            continue;
-        }
-        active_generation.store(pending.generation, Ordering::Release);
-
-        match open_monitor_output(
-            &pending.device_id,
-            pending.generation,
-            &sender,
-            engine_sample_rate,
-            monitor_bridge.clone(),
-            active_generation.clone(),
-        ) {
-            Ok((stream, sample_rate)) => {
-                monitor_bridge.set_enabled(true);
-                info!(
-                    device_id = %pending.device_id,
-                    generation = pending.generation,
-                    attempts = pending.attempt,
-                    "Monitor output recovered"
-                );
-                set_monitor_running(
-                    &audio_io_state,
-                    &pending.device_id,
-                    pending.generation,
-                    sample_rate,
-                    engine_sample_rate,
-                    true,
-                );
-                active = Some(ActiveMonitor {
-                    device_id: pending.device_id,
-                    generation: pending.generation,
-                    _stream: stream,
-                });
-            }
-            Err(error) => {
-                pending.attempt = pending.attempt.saturating_add(1);
-                set_monitor_recovering(
-                    &audio_io_state,
-                    &pending.device_id,
-                    pending.generation,
-                    pending.attempt,
-                    &error,
-                );
-                pending.deadline = Instant::now() + retry_delay(pending.attempt);
-                retry = Some(pending);
-            }
-        }
-    }
-
-    active_generation.store(0, Ordering::Release);
-    monitor_bridge.set_enabled(false);
-}
-
-fn open_monitor_output(
-    device_id: &str,
-    generation: u64,
-    sender: &Sender<MonitorCommand>,
-    engine_sample_rate: u32,
-    monitor_bridge: Arc<MonitorBridge>,
-    active_generation: Arc<AtomicU64>,
-) -> Result<(OutputStream, u32), String> {
-    let setup = select_output_setup(device_id, engine_sample_rate)?;
-    let sample_rate = setup.sample_rate;
-    let error_sender = sender.clone();
-    let stream = start_monitor_output(
-        setup,
-        engine_sample_rate,
-        monitor_bridge,
-        CallbackToken {
-            generation,
-            active_generation,
-        },
-        move |error| {
-            let _ = error_sender.send(MonitorCommand::StreamFailed { generation, error });
-        },
-    )?;
-    Ok((stream, sample_rate))
-}
-
 fn set_monitor_starting(state: &Arc<Mutex<AudioIoState>>, device_id: &str, generation: u64) {
     if let Ok(mut state) = state.lock() {
         state.selected_monitor_device_id = Some(device_id.to_string());
@@ -930,6 +328,7 @@ fn set_monitor_starting(state: &Arc<Mutex<AudioIoState>>, device_id: &str, gener
         state.monitor_retry_attempt = 0;
         state.monitor_generation = generation;
         state.monitor_sample_rate = None;
+        state.monitor_channels = None;
         state.monitor_resampling_active = false;
     }
 }
@@ -938,7 +337,7 @@ fn set_monitor_running(
     state: &Arc<Mutex<AudioIoState>>,
     device_id: &str,
     generation: u64,
-    sample_rate: u32,
+    format: OutputFormat,
     engine_sample_rate: u32,
     recovered: bool,
 ) {
@@ -948,8 +347,9 @@ fn set_monitor_running(
         state.monitor_error = None;
         state.monitor_retry_attempt = 0;
         state.monitor_generation = generation;
-        state.monitor_sample_rate = Some(sample_rate);
-        state.monitor_resampling_active = sample_rate != engine_sample_rate;
+        state.monitor_sample_rate = Some(format.sample_rate);
+        state.monitor_channels = Some(format.channels);
+        state.monitor_resampling_active = format.sample_rate != engine_sample_rate;
         if recovered {
             state.monitor_last_recovered_at_epoch_ms = Some(now_epoch_ms());
         }
@@ -964,12 +364,16 @@ fn set_monitor_recovering(
     error: &str,
 ) {
     if let Ok(mut state) = state.lock() {
+        if state.monitor_status == AudioDeviceStatus::Running {
+            state.monitor_stream_errors = state.monitor_stream_errors.saturating_add(1);
+        }
         state.selected_monitor_device_id = Some(device_id.to_string());
         state.monitor_status = AudioDeviceStatus::Recovering;
         state.monitor_error = Some(error.to_string());
         state.monitor_retry_attempt = attempt;
         state.monitor_generation = generation;
         state.monitor_sample_rate = None;
+        state.monitor_channels = None;
         state.monitor_resampling_active = false;
     }
 }
@@ -982,6 +386,7 @@ fn set_monitor_stopped(state: &Arc<Mutex<AudioIoState>>, generation: u64) {
         state.monitor_retry_attempt = 0;
         state.monitor_generation = generation;
         state.monitor_sample_rate = None;
+        state.monitor_channels = None;
         state.monitor_resampling_active = false;
     }
 }
@@ -1022,15 +427,13 @@ pub fn select_output_setup(
     engine_sample_rate: u32,
 ) -> Result<OutputSetup, String> {
     let device = select_output_device(device_id)?;
+    let default = device.default_output_config().ok();
+    let preferred_rate = super::preferred_rate(default.as_ref(), engine_sample_rate);
     let supported_config = device
         .supported_output_configs()
         .ok()
-        .and_then(|configs| choose_output_config(configs, engine_sample_rate))
-        .or_else(|| {
-            device.default_output_config().ok().filter(|config| {
-                config.channels() > 0 && format_rank(config.sample_format()).is_some()
-            })
-        })
+        .and_then(|configs| choose_output_config(configs, preferred_rate))
+        .or_else(|| default.filter(super::usable_default))
         .ok_or("The selected device offers no usable output format.")?;
 
     let sample_format = supported_config.sample_format();
@@ -1140,8 +543,48 @@ fn select_output_device(device_id: &str) -> Result<cpal::Device, String> {
     let parsed_id = device_id
         .parse()
         .map_err(|error| format!("invalid output device id: {error}"))?;
+    // Always use the enumerated UID, even for the device marked as default.
+    // Opening the macOS default output would follow future system changes.
     host.device_by_id(&parsed_id)
         .ok_or_else(|| "selected output device is not currently available".to_string())
+}
+
+// Both hardware paths use the same mapping. In particular, a single-channel
+// headset must hear the right side too. Never send audio to extra outputs.
+#[inline]
+fn write_output_frames<T: Sample + FromSample<f32>>(
+    data: &mut [T],
+    channels: usize,
+    mut next: impl FnMut() -> (f32, f32),
+) {
+    let silence = T::from_sample(0.0);
+    match channels {
+        2 => {
+            let (pairs, tail) = data.as_chunks_mut::<2>();
+            for pair in pairs {
+                let (left, right) = next();
+                *pair = [T::from_sample(left), T::from_sample(right)];
+            }
+            tail.fill(silence);
+        }
+        1 => {
+            for sample in data {
+                let (left, right) = next();
+                *sample = T::from_sample(0.5 * (left + right));
+            }
+        }
+        0 => data.fill(silence),
+        _ => {
+            let mut frames = data.chunks_exact_mut(channels);
+            for frame in &mut frames {
+                let (left, right) = next();
+                frame[0] = T::from_sample(left);
+                frame[1] = T::from_sample(right);
+                frame[2..].fill(silence);
+            }
+            frames.into_remainder().fill(silence);
+        }
+    }
 }
 
 fn build_stream<T>(
@@ -1161,15 +604,19 @@ where
         token,
     } = context;
     let output_sample_rate = config.sample_rate;
+    let faults = monitor_bridge.clone();
+    let source = token.clone();
     let mut adapter =
         StereoOutputAdapter::new(engine_sample_rate, output_sample_rate, monitor_bridge);
-    let error_callback = move |error: cpal::StreamError| {
-        on_error(error.to_string());
+    let error_callback = move |error: cpal::Error| {
+        if source.is_active() && super::requires_rebuild(error.kind(), &faults.program_overloads) {
+            on_error(error.to_string());
+        }
     };
 
     device
         .build_output_stream(
-            &config,
+            config,
             move |data: &mut [T], _| {
                 if !token.is_active() {
                     for sample in data.iter_mut() {
@@ -1185,25 +632,19 @@ where
                     return;
                 };
 
-                for frame in data.chunks_mut(output_channels) {
-                    let (left, right) = adapter.next_stereo_frame(&mut engine);
-                    if output_channels == 1 {
-                        let mono = 0.5 * (left + right);
-                        if let Some(sample) = frame.get_mut(0) {
-                            *sample = T::from_sample(mono);
-                        }
-                        continue;
-                    }
-                    if let Some(sample) = frame.get_mut(0) {
-                        *sample = T::from_sample(left);
-                    }
-                    if let Some(sample) = frame.get_mut(1) {
-                        *sample = T::from_sample(right);
-                    }
-                    for channel in frame.iter_mut().skip(2) {
-                        *channel = T::from_sample(0.0);
-                    }
-                }
+                let period = (data.len().div_ceil(output_channels) * engine_sample_rate as usize)
+                    .div_ceil(output_sample_rate as usize);
+                adapter
+                    .monitor_bridge
+                    .program_period_frames
+                    .fetch_max(period, Ordering::Relaxed);
+                engine.set_program_period_frames(period);
+                write_output_frames(data, output_channels, || {
+                    adapter.next_stereo_frame(&mut engine)
+                });
+                token
+                    .completed_frames
+                    .fetch_add((data.len() / output_channels) as u64, Ordering::Relaxed);
             },
             error_callback,
             None,
@@ -1226,15 +667,19 @@ where
         monitor_bridge,
         token,
     } = context;
+    let faults = monitor_bridge.clone();
+    let source = token.clone();
     let mut adapter =
         MonitorOutputAdapter::new(engine_sample_rate, config.sample_rate, monitor_bridge);
-    let error_callback = move |error: cpal::StreamError| {
-        on_error(error.to_string());
+    let error_callback = move |error: cpal::Error| {
+        if source.is_active() && super::requires_rebuild(error.kind(), &faults.monitor_overloads) {
+            on_error(error.to_string());
+        }
     };
 
     device
         .build_output_stream(
-            &config,
+            config,
             move |data: &mut [T], _| {
                 if !token.is_active() {
                     for sample in data.iter_mut() {
@@ -1243,24 +688,11 @@ where
                     return;
                 }
 
-                for frame in data.chunks_mut(output_channels) {
-                    let (left, right) = adapter.next_stereo_frame();
-                    if output_channels == 1 {
-                        if let Some(sample) = frame.first_mut() {
-                            *sample = T::from_sample(0.5 * (left + right));
-                        }
-                        continue;
-                    }
-                    if let Some(sample) = frame.get_mut(0) {
-                        *sample = T::from_sample(left);
-                    }
-                    if let Some(sample) = frame.get_mut(1) {
-                        *sample = T::from_sample(right);
-                    }
-                    for channel in frame.iter_mut().skip(2) {
-                        *channel = T::from_sample(0.0);
-                    }
-                }
+                adapter.begin_period(data.len().div_ceil(output_channels));
+                write_output_frames(data, output_channels, || adapter.next_stereo_frame());
+                token
+                    .completed_frames
+                    .fetch_add((data.len() / output_channels) as u64, Ordering::Relaxed);
             },
             error_callback,
             None,
@@ -1273,7 +705,8 @@ struct MonitorOutputAdapter {
     resampler: FrameResampler,
     source_frame: [f32; 2],
     output_frame: [f32; 2],
-    target_buffered_frames: usize,
+    sizing: LiveBufferSizer,
+    limits: LiveBufferLimits,
     bridge_generation: Option<u64>,
     primed: bool,
     fade_frames_remaining: u32,
@@ -1282,16 +715,17 @@ struct MonitorOutputAdapter {
 
 impl MonitorOutputAdapter {
     fn new(engine_sample_rate: u32, output_sample_rate: u32, bridge: Arc<MonitorBridge>) -> Self {
-        let target_buffered_frames = ((engine_sample_rate as usize * 12) / 1_000)
-            .max(32)
-            .min(bridge.left.len() / 2);
+        let nominal = ((engine_sample_rate as usize * 12) / 1_000).max(32);
+        let mut sizing = LiveBufferSizer::new(nominal, output_sample_rate);
+        let limits = sizing.observe(0, 0, bridge.left.len(), 0);
         let fade_frames_total = (output_sample_rate / 50).max(1);
         Self {
             bridge,
             resampler: FrameResampler::new(2, engine_sample_rate, output_sample_rate),
             source_frame: [0.0; 2],
             output_frame: [0.0; 2],
-            target_buffered_frames,
+            sizing,
+            limits,
             bridge_generation: None,
             primed: false,
             fade_frames_remaining: fade_frames_total,
@@ -1299,35 +733,67 @@ impl MonitorOutputAdapter {
         }
     }
 
-    fn next_stereo_frame(&mut self) -> (f32, f32) {
+    fn begin_period(&mut self, frames: usize) {
+        self.sync_generation();
+        self.update_limits(frames, self.bridge.buffered_frames());
+    }
+
+    fn update_limits(&mut self, frames: usize, buffered: usize) {
+        // Several Program callbacks can arrive between Monitor reads. Keep
+        // the widest burst from both devices in the same engine-rate units.
+        let monitor = (frames as f64 * self.resampler.base_ratio()).ceil() as usize;
+        let program = self.bridge.program_period_frames.swap(0, Ordering::Relaxed);
+        self.limits = self.sizing.observe(
+            monitor.max(program),
+            frames,
+            self.bridge.left.len(),
+            buffered,
+        );
+        self.bridge
+            .target_frames
+            .store(self.limits.target, Ordering::Relaxed);
+    }
+
+    fn sync_generation(&mut self) {
         let generation = self.bridge.generation();
         if self.bridge_generation != Some(generation) {
             self.bridge.discard_pending();
             self.reset_audio();
+            self.sizing.reset();
+            self.limits = self.sizing.observe(0, 0, self.bridge.left.len(), 0);
             self.bridge_generation = Some(generation);
         }
+    }
 
+    fn next_stereo_frame(&mut self) -> (f32, f32) {
+        self.sync_generation();
         if !self.bridge.is_enabled() {
             return (0.0, 0.0);
         }
 
         let mut buffered = self.bridge.buffered_frames();
-        let high_watermark = self.bridge.left.len().saturating_mul(3) / 4;
-        if buffered > high_watermark {
-            self.bridge.keep_latest(self.target_buffered_frames);
+        if buffered >= self.limits.high || (!self.primed && buffered >= self.limits.target) {
+            // Program can publish its first large burst in the middle of
+            // this callback. Account for it before a prime or destructive
+            // trim, without advancing the clock window a second time.
+            self.update_limits(0, buffered);
+        }
+        if buffered >= self.limits.high {
+            self.bridge.keep_latest(self.limits.target);
             self.reset_audio();
             buffered = self.bridge.buffered_frames();
         }
 
         if !self.primed {
-            if buffered < self.target_buffered_frames {
+            if buffered < self.limits.target {
                 return (0.0, 0.0);
             }
             self.primed = true;
+            self.bridge.primed.store(true, Ordering::Relaxed);
             self.fade_frames_remaining = self.fade_frames_total;
         }
 
-        let target = self.target_buffered_frames.max(1) as f64;
+        let target = self.limits.target as f64;
         let occupancy_error = (buffered as f64 - target) / target;
         self.resampler
             .set_ratio_scale(1.0 + (occupancy_error * 0.005).clamp(-0.005, 0.005));
@@ -1363,6 +829,7 @@ impl MonitorOutputAdapter {
         self.source_frame.fill(0.0);
         self.output_frame.fill(0.0);
         self.primed = false;
+        self.bridge.primed.store(false, Ordering::Relaxed);
         self.fade_frames_remaining = self.fade_frames_total;
     }
 }
@@ -1451,6 +918,9 @@ fn sanitize_output_sample(sample: f32) -> f32 {
 }
 
 #[cfg(test)]
+mod soundcheck;
+
+#[cfg(test)]
 mod tests {
     use std::sync::atomic::Ordering;
     use std::sync::{Arc, Mutex};
@@ -1479,6 +949,33 @@ mod tests {
             SupportedBufferSize::Unknown,
             sample_format,
         )
+    }
+
+    #[test]
+    fn physical_outputs_preserve_lr_fold_mono_and_silence_unused_and_partial_frames() {
+        for width in [1, 2, 3, 8, 32] {
+            let mut buf = vec![f32::NAN; width * 4 + usize::from(width > 1)];
+            let mut source = [(0.5, 0.), (0., 0.75), (-0.5, 0.5), (-0.25, -0.25)].into_iter();
+            super::write_output_frames(&mut buf, width, || source.next().unwrap());
+            assert_eq!(source.len(), 0);
+            if width == 1 {
+                assert_eq!(buf, [0.25, 0.375, 0., -0.25]);
+            } else {
+                assert_eq!(&buf[..2], &[0.5, 0.]);
+                assert_eq!(&buf[width..width + 2], &[0., 0.75]);
+                assert_eq!(&buf[2 * width..2 * width + 2], &[-0.5, 0.5]);
+                assert_eq!(&buf[3 * width..3 * width + 2], &[-0.25, -0.25]);
+                assert_eq!(buf[4 * width], 0.);
+                assert!(buf
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| i % width >= 2)
+                    .all(|(_, v)| *v == 0.));
+            }
+        }
+        let mut pcm = [0_i16; 2];
+        super::write_output_frames(&mut pcm, 2, || (0.5, -0.25));
+        assert_eq!(pcm, [16384, -8192]);
     }
 
     #[test]
@@ -1682,7 +1179,207 @@ mod tests {
 
         let (dropped, _) = bridge.diagnostics();
         assert!(dropped >= 24);
-        assert!(bridge.buffered_frames() <= adapter.target_buffered_frames);
+        assert!(bridge.buffered_frames() <= adapter.limits.target);
+    }
+
+    #[test]
+    fn queue_reserve_covers_unequal_hardware_callback_sizes_and_rates() {
+        for (program, monitor, rate) in [
+            (256, 256, 48_000),
+            (1_024, 1_024, 48_000),
+            (2_048, 256, 48_000),
+            (256, 1_024, 44_100),
+            (256, 1_024, 8_000),
+            (512, 512, 96_000),
+        ] {
+            let bridge = Arc::new(MonitorBridge::new(
+                mxyzptlk_audio_engine::io::live_buffer_capacity(48_000),
+            ));
+            let mut adapter = MonitorOutputAdapter::new(48_000, rate, bridge.clone());
+            bridge.set_enabled(true);
+            let mut written = 0;
+            let mut played = 0;
+            let mut peak = 0.0_f32;
+            while played < rate as usize / 2 {
+                while written * (rate as usize) <= played * 48_000 {
+                    bridge
+                        .program_period_frames
+                        .fetch_max(program, Ordering::Relaxed);
+                    for _ in 0..program {
+                        assert!(bridge.push([0.25, -0.25]));
+                    }
+                    written += program;
+                }
+                adapter.begin_period(monitor);
+                for _ in 0..monitor {
+                    let frame = adapter.next_stereo_frame();
+                    peak = peak.max(frame.0);
+                    assert_eq!(frame.0, -frame.1);
+                }
+                played += monitor;
+            }
+            assert!(bridge.primed());
+            assert!(peak > 0.24);
+            assert_eq!(
+                bridge.diagnostics(),
+                (0, 0),
+                "{program} / {monitor} at {rate}"
+            );
+        }
+    }
+
+    #[test]
+    fn program_burst_during_a_monitor_callback_cannot_trigger_an_early_prime_or_trim() {
+        let bridge = Arc::new(MonitorBridge::new(
+            mxyzptlk_audio_engine::io::live_buffer_capacity(48_000),
+        ));
+        let mut adapter = MonitorOutputAdapter::new(48_000, 48_000, bridge.clone());
+        bridge.set_enabled(true);
+        adapter.begin_period(256);
+        assert_eq!(bridge.target_frames(), 576);
+        bridge
+            .program_period_frames
+            .fetch_max(4_096, Ordering::Relaxed);
+        for _ in 0..4_096 {
+            assert!(bridge.push([0.25; 2]));
+        }
+        for _ in 0..256 {
+            assert_eq!(adapter.next_stereo_frame(), (0.0, 0.0));
+        }
+        assert_eq!(bridge.target_frames(), 8_192);
+        assert!(!bridge.primed());
+        assert_eq!(bridge.buffered_frames(), 4_096);
+        assert_eq!(bridge.diagnostics(), (0, 0));
+    }
+
+    #[test]
+    fn alternating_monitor_and_program_periods_do_not_reprime_or_skip_audio() {
+        for (program, monitor) in [
+            (&[256][..], &[1_024, 256][..]),
+            (&[256], &[2_048, 256]),
+            (&[256], &[4_096]),
+            (&[4_096], &[256]),
+            (&[2_048, 256], &[4_096, 256]),
+            (&[4_096, 256], &[4_096]),
+        ] {
+            let bridge = Arc::new(MonitorBridge::new(
+                mxyzptlk_audio_engine::io::live_buffer_capacity(48_000),
+            ));
+            let mut adapter = MonitorOutputAdapter::new(48_000, 48_000, bridge.clone());
+            bridge.set_enabled(true);
+            let mut written = 0;
+            let mut played = 0;
+            let mut bursts = program.iter().copied().cycle();
+            for period in monitor.iter().copied().cycle() {
+                while written <= played {
+                    let frames = bursts.next().unwrap();
+                    bridge
+                        .program_period_frames
+                        .fetch_max(frames, Ordering::Relaxed);
+                    for _ in 0..frames {
+                        assert!(bridge.push([0.5; 2]));
+                    }
+                    written += frames;
+                }
+                adapter.begin_period(period);
+                for _ in 0..period {
+                    let sample = adapter.next_stereo_frame().0;
+                    if played >= 16_384 {
+                        assert!(sample > 0.1, "{program:?} / {monitor:?} at {played}");
+                    }
+                    played += 1;
+                }
+                if played >= 32_768 {
+                    break;
+                }
+            }
+            let peak = program.iter().chain(monitor).max().unwrap();
+            assert_eq!(bridge.target_frames(), peak * 2);
+            for _ in 0..112 {
+                bridge
+                    .program_period_frames
+                    .fetch_max(256, Ordering::Relaxed);
+                for _ in 0..256 {
+                    assert!(bridge.push([0.5; 2]));
+                }
+                adapter.begin_period(256);
+                for _ in 0..256 {
+                    assert!(adapter.next_stereo_frame().0 > 0.1);
+                }
+            }
+            assert!(bridge.primed());
+            assert_eq!(bridge.target_frames(), 576);
+            assert_eq!(bridge.diagnostics(), (0, 0), "{program:?} / {monitor:?}");
+        }
+    }
+
+    #[test]
+    fn waiting_for_program_is_silent_and_a_real_starvation_counts_once_until_reprimed() {
+        let bridge = Arc::new(MonitorBridge::new(8_192));
+        let mut adapter = MonitorOutputAdapter::new(48_000, 48_000, bridge.clone());
+        bridge.set_enabled(true);
+        adapter.begin_period(256);
+        for _ in 0..4_000 {
+            assert_eq!(adapter.next_stereo_frame(), (0.0, 0.0));
+        }
+        assert_eq!(bridge.diagnostics(), (0, 0));
+        for _ in 0..bridge.target_frames() {
+            assert!(bridge.push([0.25; 2]));
+        }
+        let _ = adapter.next_stereo_frame();
+        assert!(bridge.primed());
+        for _ in 0..4_000 {
+            let _ = adapter.next_stereo_frame();
+        }
+        assert_eq!(bridge.diagnostics(), (0, 1));
+        assert!(!bridge.primed());
+    }
+
+    #[test]
+    fn device_stream_errors_exclude_failed_setup_and_repeat_retries() {
+        let state = Arc::new(Mutex::new(AudioIoState::new(48_000)));
+        super::set_output_starting(&state, "program", 1);
+        super::set_output_recovering(&state, "program", 1, 1, "unavailable");
+        super::set_monitor_starting(&state, "monitor", 2);
+        super::set_monitor_recovering(&state, "monitor", 2, 1, "unavailable");
+        assert_eq!(state.lock().unwrap().output_stream_errors, 0);
+        assert_eq!(state.lock().unwrap().monitor_stream_errors, 0);
+
+        super::set_output_running(
+            &state,
+            "program",
+            1,
+            super::OutputFormat {
+                sample_rate: 48_000,
+                channels: 2,
+            },
+            48_000,
+            true,
+        );
+        super::set_monitor_running(
+            &state,
+            "monitor",
+            2,
+            super::OutputFormat {
+                sample_rate: 44_100,
+                channels: 1,
+            },
+            48_000,
+            true,
+        );
+        assert_eq!(state.lock().unwrap().output_channels, Some(2));
+        assert_eq!(state.lock().unwrap().monitor_channels, Some(1));
+        for attempt in 1..4 {
+            super::set_output_recovering(&state, "program", 1, attempt, "lost");
+            super::set_monitor_recovering(&state, "monitor", 2, attempt, "lost");
+        }
+        let state = state.lock().unwrap();
+        assert_eq!(state.output_channels, None);
+        assert_eq!(state.monitor_channels, None);
+        assert_eq!(state.output_stream_errors, 1);
+        assert_eq!(state.monitor_stream_errors, 1);
+        assert_eq!(state.selected_output_device_id.as_deref(), Some("program"));
+        assert_eq!(state.selected_monitor_device_id.as_deref(), Some("monitor"));
     }
 
     #[test]
@@ -1693,7 +1390,7 @@ mod tests {
         bridge.set_enabled(true);
         let _ = adapter.next_stereo_frame();
 
-        for _ in 0..adapter.target_buffered_frames {
+        for _ in 0..adapter.limits.target {
             assert!(bridge.push([0.1, -0.1]));
         }
 
@@ -1714,8 +1411,8 @@ mod tests {
         let (dropped, underflowed) = bridge.diagnostics();
         assert_eq!(dropped, 0);
         assert_eq!(underflowed, 0);
-        assert!(buffered > adapter.target_buffered_frames / 4);
-        assert!(buffered < adapter.target_buffered_frames * 3 / 2);
+        assert!(buffered > adapter.limits.target / 4);
+        assert!(buffered < adapter.limits.target * 3 / 2);
     }
 
     #[test]
@@ -1726,7 +1423,7 @@ mod tests {
         bridge.set_enabled(true);
         let _ = adapter.next_stereo_frame();
 
-        for _ in 0..adapter.target_buffered_frames {
+        for _ in 0..adapter.limits.target {
             assert!(bridge.push([0.1, -0.1]));
         }
 
@@ -1746,7 +1443,7 @@ mod tests {
         let (dropped, underflowed) = bridge.diagnostics();
         assert_eq!(dropped, 0);
         assert_eq!(underflowed, 0);
-        assert!(buffered > adapter.target_buffered_frames);
-        assert!(buffered < adapter.target_buffered_frames * 2);
+        assert!(buffered > adapter.limits.target);
+        assert!(buffered < adapter.limits.target * 2);
     }
 }

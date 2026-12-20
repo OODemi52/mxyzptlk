@@ -11,7 +11,7 @@ pub struct EngineConfiguration {
     pub bus_count: usize,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ChannelSnapshot {
     pub input_gain_db: f32,
     pub gain_db: f32,
@@ -40,7 +40,7 @@ pub struct ChannelSnapshot {
     pub eq_bands: Vec<EqBandSnapshot>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct EqBandSnapshot {
     pub enabled: bool,
     pub band_type: EqBandType,
@@ -49,7 +49,7 @@ pub struct EqBandSnapshot {
     pub q: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct BusSnapshot {
     pub gain_db: f32,
     pub muted: bool,

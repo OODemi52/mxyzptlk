@@ -11,6 +11,9 @@ use ringbuf::{HeapCons, HeapProd, HeapRb};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+mod live;
+pub use live::{live_input_tap, LiveInputMetrics, LiveInputSink, LiveInputSnapshot};
+
 #[derive(Clone, Copy, Debug)]
 pub struct InputFormat {
     pub sample_rate: u32,
@@ -21,6 +24,7 @@ pub struct InputSource {
     consumer: HeapCons<f32>,
     pub format: InputFormat,
     playback: Option<Arc<PlaybackClock>>,
+    live: Option<Arc<live::LiveQueue>>,
 }
 
 /// Transport controls and source-frame counters shared with the file reader.
@@ -175,6 +179,7 @@ pub fn input_tap(format: InputFormat, frame_capacity: usize) -> (InputSink, Inpu
             consumer,
             format,
             playback: None,
+            live: None,
         },
     )
 }

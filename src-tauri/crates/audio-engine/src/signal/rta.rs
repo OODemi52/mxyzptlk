@@ -28,9 +28,21 @@ pub struct RtaTarget {
     pub index: u32,
 }
 
+// Lower 34 bits identify the strip. The rest distinguish consecutive visits
+// to the same strip, including a close and reopen between two audio blocks.
+const NEXT_REQUEST: u64 = 1 << 34;
+const TARGET_MASK: u64 = NEXT_REQUEST - 1;
+
 impl RtaTarget {
     fn packed(self) -> u64 {
         ((self.kind as u64) << 32) | u64::from(self.index)
+    }
+
+    fn unpack(request: u64) -> Self {
+        Self {
+            kind: RtaTargetKind::from_u32(((request & TARGET_MASK) >> 32) as u32),
+            index: request as u32,
+        }
     }
 
     pub fn none() -> Self {
@@ -72,25 +84,34 @@ impl RtaState {
     }
 
     pub fn set_target(&self, kind: RtaTargetKind, index: u32) {
-        self.requested
-            .store(RtaTarget { kind, index }.packed(), Ordering::Release);
+        let target = RtaTarget { kind, index }.packed();
+        let _ = self
+            .requested
+            .fetch_update(Ordering::Release, Ordering::Relaxed, |previous| {
+                if previous & TARGET_MASK == target {
+                    return None;
+                }
+                Some((previous.wrapping_add(NEXT_REQUEST) & !TARGET_MASK) | target)
+            });
     }
 
     pub fn target(&self) -> RtaTarget {
-        let target = self.requested.load(Ordering::Acquire);
-        RtaTarget {
-            kind: RtaTargetKind::from_u32((target >> 32) as u32),
-            index: target as u32,
-        }
+        RtaTarget::unpack(self.requested.load(Ordering::Acquire))
+    }
+
+    pub(crate) fn request_for(&self, target: RtaTarget) -> Option<u64> {
+        let request = self.requested.load(Ordering::Acquire);
+        (target.kind != RtaTargetKind::None && request & TARGET_MASK == target.packed())
+            .then_some(request)
     }
 
     // The audio thread publishes measured data, never the operator's selection.
-    pub(crate) fn set_bins(&self, target: RtaTarget, bins: &[f32]) {
+    pub(crate) fn set_bins(&self, request: u64, bins: &[f32]) {
         self.sequence.fetch_add(1, Ordering::AcqRel);
         for (slot, value) in self.bins.iter().zip(bins.iter()) {
             slot.store(value.to_bits(), Ordering::Relaxed);
         }
-        self.published.store(target.packed(), Ordering::Relaxed);
+        self.published.store(request, Ordering::Relaxed);
         self.sequence.fetch_add(1, Ordering::Release);
     }
 
@@ -99,12 +120,13 @@ impl RtaState {
     }
 
     pub fn snapshot(&self) -> RtaSnapshot {
-        let target = self.target();
+        let request = self.requested.load(Ordering::Acquire);
+        let target = RtaTarget::unpack(request);
         let seq = self.sequence.load(Ordering::Acquire);
         let mut bins = Vec::new();
         if target.kind != RtaTargetKind::None
             && seq & 1 == 0
-            && self.published.load(Ordering::Acquire) == target.packed()
+            && self.published.load(Ordering::Acquire) == request
         {
             bins.extend(
                 self.bins

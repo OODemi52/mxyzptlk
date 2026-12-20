@@ -3,6 +3,10 @@ use crate::logging;
 use crate::persistence;
 use crate::services;
 use mxyzptlk_audio_engine::EngineConfiguration;
+use std::path::PathBuf;
+
+#[cfg(test)]
+mod tests;
 
 const ENGINE_SAMPLE_RATE: u32 = 48_000;
 const ENGINE_BLOCK_SIZE: usize = 256;
@@ -40,28 +44,80 @@ fn build_engine_configuration() -> EngineConfiguration {
     }
 }
 
+/// Complete recovery before any stream can start or the autosaver can run.
+fn prepare_runtime(path: PathBuf, local_fallback: bool) -> AppState {
+    let migrated = match persistence::migrate_legacy_app_state(&path) {
+        Ok(true) => Some("Older mix restored · devices off"),
+        Ok(false) => None,
+        Err(error) => {
+            tracing::warn!(%error, "Failed to copy state from the legacy application identity");
+            Some("Older mix unavailable · devices off")
+        }
+    };
+    let mut state = AppState::new(build_engine_configuration(), path, Default::default());
+    let (mut saved, recovery) = persistence::load_for_startup(&state.persistence_path, |profile| {
+        services::persistence::validate_profile(&state, profile)
+    });
+    let mut warning = recovery
+        .or(migrated)
+        .or_else(|| local_fallback.then_some("Settings folder unavailable · devices off"));
+    if warning.is_some() {
+        saved.disarm_devices();
+    }
+    *state.persisted_state.get_mut().expect("new state lock") = saved;
+    let restored = match services::persistence::restore_last_session(&state) {
+        Ok(restored) => restored,
+        Err(error) => {
+            // Even an unexpected error between validation and application
+            // must never let a default mix reach the saved Program output.
+            tracing::warn!(%error, "Failed to apply the last mixer session");
+            persistence::quarantine_invalid_file(&state.persistence_path);
+            state
+                .persisted_state
+                .get_mut()
+                .expect("new state lock")
+                .disarm_devices();
+            warning = Some("Mix unavailable · outputs muted");
+            false
+        }
+    };
+    if let Some(message) = warning {
+        if !restored {
+            state.engine.parameters.master().set_muted(true);
+            state.engine.parameters.monitor().set_muted(true);
+            if let Err(error) = services::persistence::save_active_profile(&state) {
+                tracing::warn!(%error, "Failed to persist muted recovery mix");
+            }
+        }
+        tracing::warn!(%message, "Review the mix before arming devices");
+        state
+            .audio_io_state
+            .lock()
+            .expect("new audio state lock")
+            .startup_warning = Some(message.into());
+    }
+    state
+}
+
 pub fn initialize_runtime(app_handle: &tauri::AppHandle) -> AppState {
     initialize_logging(app_handle);
     log_runtime_environment(app_handle);
 
-    let persistence_path = persistence::state_file_path(app_handle).unwrap_or_else(|error| {
-        tracing::warn!(%error, "Falling back to local persistence file path");
-        std::path::PathBuf::from("state-v1.json")
-    });
-    if let Err(error) = persistence::migrate_legacy_app_state(&persistence_path) {
-        tracing::warn!(%error, "Failed to copy state from the legacy application identity");
-    }
-    let persisted_state = persistence::load_or_default(&persistence_path);
-    let selected_input_device = persisted_state.selected_input_device_id.clone();
-    let selected_output_device = persisted_state.selected_output_device_id.clone();
-    let selected_monitor_device = persisted_state.selected_monitor_device_id.clone();
-
-    let config = build_engine_configuration();
-    let app_state = AppState::new(config, persistence_path, persisted_state);
-
-    if let Err(error) = services::persistence::restore_last_session(&app_state) {
-        tracing::warn!(%error, "Failed to restore the last mixer session");
-    }
+    let app_state = match persistence::state_file_path(app_handle) {
+        Ok(path) => prepare_runtime(path, false),
+        Err(error) => {
+            tracing::warn!(%error, "Falling back to local persistence file path");
+            prepare_runtime(PathBuf::from("state-v1.json"), true)
+        }
+    };
+    let (selected_input_device, selected_output_device, selected_monitor_device) = {
+        let saved = app_state.persisted_state.lock().expect("new state lock");
+        (
+            saved.selected_input_device_id.clone(),
+            saved.selected_output_device_id.clone(),
+            saved.selected_monitor_device_id.clone(),
+        )
+    };
 
     if let Some(device_id) = selected_output_device {
         if let Err(error) = services::devices::set_output_device(&app_state, device_id) {
