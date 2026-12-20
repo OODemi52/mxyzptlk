@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import {
   defaultClipDb,
   defaultPalette,
@@ -9,7 +9,7 @@ import {
   maxDb,
   minDb,
 } from "../utils/utils";
-import { MeterPalette, MeterZone } from "../types/meter";
+import type { MeterPalette } from "../types/meter";
 
 type MeterLedStackProps = {
   ledCount: number;
@@ -75,10 +75,7 @@ function MeterLedStackBase({
 }: MeterLedStackProps) {
   const { gap: defaultGap, radius } = densityDefaults(density);
   const rowGap = typeof gap === "number" ? gap : defaultGap;
-  const colors = mergePalette(palette);
-  const totalRows = Math.max(0, ledCount + offsetStart + offsetEnd);
-
-  const rowCount = totalRows;
+  const rowCount = Math.max(0, ledCount + offsetStart + offsetEnd);
   const intrinsicHeight =
     typeof rowSize === "number"
       ? rowSize * rowCount + rowGap * Math.max(0, rowCount - 1) + padding * 2
@@ -93,109 +90,72 @@ function MeterLedStackBase({
     ...style,
   };
 
-  const resolvedRadius = typeof ledRadius === "number" ? ledRadius : radius;
-  const rows = Array.from({ length: totalRows }, (_, rowIndex) => {
-    const meterIndex = rowIndex - offsetStart;
-    const isMeterRow = meterIndex >= 0 && meterIndex < ledCount;
-    const isLit = isMeterRow && meterIndex < litCount;
-    const isPeak = isMeterRow && meterIndex === peakIndex;
-    const zone: MeterZone = isMeterRow
-      ? getZoneForDb(indexToDb(meterIndex, ledCount, min, max), warnDb, clipDb)
-      : "ok";
-    const zoneColors = colors[zone];
-    const baseFill = isLit
-      ? muted
-        ? colors.muted
-        : zoneColors.fill
-      : colors.unlit;
-    const fillColor = isPeak
-      ? muted
-        ? colors.muted
-        : zoneColors.fill
-      : baseFill;
-    const glow =
-      !muted && (isLit || isPeak) ? `0 0 6px ${zoneColors.glow}` : "";
-    const peakOutline = isPeak
-      ? muted
-        ? "0 0 0 1px rgba(255,255,255,0.35)"
-        : `0 0 0 1px ${zoneColors.fill}`
-      : "";
-    const boxShadow = [peakOutline, glow].filter(Boolean).join(", ") || "none";
+  const resolvedRadius = ledRadius ?? radius;
 
-    const hasFixedRowSize =
-      typeof rowSize === "number" || typeof rowSize === "string";
-    const hasFixedWidth =
-      typeof ledWidth === "number" || typeof ledWidth === "string";
+  // The scale and palette rarely change. Cache each row's three appearances
+  // so a moving level only swaps the elements whose lights actually changed.
+  const rows = useMemo(() => {
+    const colors = mergePalette(palette);
+    const rowStyle: CSSProperties = {
+      flex: rowSize === undefined ? 1 : "0 0 auto",
+      height: rowSize,
+      width: ledWidth,
+      alignSelf: ledWidth === undefined ? undefined : "center",
+      borderRadius: resolvedRadius,
+      border:
+        ledBorderWidth && ledBorderWidth > 0
+          ? `${ledBorderWidth}px solid ${ledBorderColor ?? "rgba(255,255,255,0.08)"}`
+          : undefined,
+    };
+    return Array.from({ length: rowCount }, (_, rowIndex) => {
+      const index = rowIndex - offsetStart;
+      const lamp = (backgroundColor: string, glow?: string, peak?: string) => (
+        <div
+          key={rowIndex}
+          className="meter-lamp p-0"
+          data-glow={glow ? "" : undefined}
+          data-peak={peak ? "" : undefined}
+          style={{
+            ...rowStyle,
+            backgroundColor,
+            color: glow,
+            outline: peak && `1px solid ${peak}`,
+          }}
+        />
+      );
+      const unlit = lamp(colors.unlit);
+      if (index < 0 || index >= ledCount) return { index, unlit, lit: unlit, peak: unlit };
 
-    const resolvedBorderWidth =
-      typeof ledBorderWidth === "number" && ledBorderWidth > 0
-        ? ledBorderWidth
-        : 0;
-    const resolvedBorderColor =
-      resolvedBorderWidth > 0
-        ? (ledBorderColor ?? "rgba(255,255,255,0.08)")
-        : "transparent";
-
-    return (
-      <div
-        key={`meter-led-${rowIndex}`}
-        className="p-0"
-        style={{
-          flex: hasFixedRowSize ? "0 0 auto" : 1,
-          height: hasFixedRowSize ? rowSize : undefined,
-          width: hasFixedWidth ? ledWidth : undefined,
-          alignSelf: hasFixedWidth ? "center" : undefined,
-          borderRadius: resolvedRadius,
-          border:
-            resolvedBorderWidth > 0
-              ? `${resolvedBorderWidth}px solid ${resolvedBorderColor}`
-              : undefined,
-          transition: "box-shadow 40ms linear, background-color 40ms linear",
-          backgroundColor: fillColor,
-          boxShadow,
-        }}
-      />
-    );
-  });
+      const zone = getZoneForDb(indexToDb(index, ledCount, min, max), warnDb, clipDb);
+      const fill = muted ? colors.muted : colors[zone].fill;
+      const glow = muted ? undefined : colors[zone].glow;
+      const outline = muted ? "rgba(255,255,255,0.35)" : fill;
+      return { index, unlit, lit: lamp(fill, glow), peak: lamp(fill, glow, outline) };
+    });
+  }, [
+    palette,
+    muted,
+    rowSize,
+    ledWidth,
+    resolvedRadius,
+    ledBorderWidth,
+    ledBorderColor,
+    rowCount,
+    offsetStart,
+    ledCount,
+    min,
+    max,
+    warnDb,
+    clipDb,
+  ]);
 
   return (
-    <div
-      className={["bg-transparent p-0", className].filter(Boolean).join(" ")}
-      style={stackStyle}
-    >
-      {rows}
+    <div className={["bg-transparent p-0", className].filter(Boolean).join(" ")} style={stackStyle}>
+      {rows.map((row) =>
+        row.index === peakIndex ? row.peak : row.index < litCount ? row.lit : row.unlit,
+      )}
     </div>
   );
 }
 
-const areLedStackPropsEqual = (
-  prev: MeterLedStackProps,
-  next: MeterLedStackProps,
-) => {
-  return (
-    prev.ledCount === next.ledCount &&
-    prev.litCount === next.litCount &&
-    prev.peakIndex === next.peakIndex &&
-    prev.muted === next.muted &&
-    prev.density === next.density &&
-    prev.direction === next.direction &&
-    prev.minDb === next.minDb &&
-    prev.maxDb === next.maxDb &&
-    prev.warnDb === next.warnDb &&
-    prev.clipDb === next.clipDb &&
-    prev.offsetStart === next.offsetStart &&
-    prev.offsetEnd === next.offsetEnd &&
-    prev.gap === next.gap &&
-    prev.rowSize === next.rowSize &&
-    prev.ledWidth === next.ledWidth &&
-    prev.ledRadius === next.ledRadius &&
-    prev.ledBorderColor === next.ledBorderColor &&
-    prev.ledBorderWidth === next.ledBorderWidth &&
-    prev.padding === next.padding &&
-    prev.className === next.className &&
-    prev.style === next.style &&
-    prev.palette === next.palette
-  );
-};
-
-export const MeterLedStack = memo(MeterLedStackBase, areLedStackPropsEqual);
+export const MeterLedStack = memo(MeterLedStackBase);

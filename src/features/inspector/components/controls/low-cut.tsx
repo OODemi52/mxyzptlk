@@ -21,6 +21,7 @@ export function LowCut({ index }: { index: number }) {
   return (
     <div className="filter-control">
       <InputGainKnob
+        control="lowCut"
         editable
         value={freqHz}
         min={LOW_CUT_MIN}
@@ -33,6 +34,7 @@ export function LowCut({ index }: { index: number }) {
         valueAriaDisplay={(value) => `${Math.round(value)} Hz`}
       />
       <LedButton
+        data-help="lowCut"
         isToggle
         isLit={isEnabled}
         led="blue"

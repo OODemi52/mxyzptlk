@@ -1,3 +1,4 @@
+import { sendMenu } from "@/features/actions/send-menu";
 import { FaderGainSlider } from "./fader-gain-slider";
 import {
   formatSendLevel,
@@ -7,6 +8,8 @@ import {
 } from "@/features/routing/send-level";
 
 export function SendGainSlider({
+  channel,
+  bus,
   value,
   maxGain,
   isDisabled,
@@ -14,6 +17,8 @@ export function SendGainSlider({
   onChange,
   showScale = true,
 }: {
+  channel: number;
+  bus: number;
   value: number;
   showScale?: boolean;
   maxGain: number;
@@ -25,6 +30,8 @@ export function SendGainSlider({
 
   return (
     <FaderGainSlider
+      control="send"
+      menu={() => sendMenu(channel, bus)}
       ariaLabel={ariaLabel}
       showScale={showScale}
       minValue={SEND_MIN_DB}

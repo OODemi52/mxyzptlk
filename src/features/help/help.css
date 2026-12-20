@@ -1,0 +1,76 @@
+.tip-toggle {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  flex: none;
+  cursor: pointer;
+  color: #b9bfcb;
+  border: 1px solid #ffffff1c;
+  border-radius: 0.42rem;
+  margin-left: auto;
+  background: #ffffff06;
+}
+.tip-toggle:hover,
+.tip-toggle[aria-pressed="true"] {
+  border-color: #ecc37277;
+  color: #ffca75;
+  background: #f7b94e0d;
+}
+#root .inspector-heading .tip-toggle + button {
+  margin-left: 0;
+}
+.control-tip {
+  position: fixed;
+  width: min(21rem, 94vw);
+  pointer-events: none;
+  user-select: none;
+  z-index: 9900;
+  font:
+    500 0.77rem/1.5 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  color: #e1e4eb;
+  border: 1px solid #515560;
+  border-radius: 0.85rem;
+  padding: 0.92rem 1.05rem 0.98rem;
+  box-shadow:
+    0 14px 30px #0007,
+    0 0 0 1px #0004,
+    inset 0 1px #ffffff0b;
+  background: #242730;
+}
+.control-tip::before {
+  content: "";
+  display: block;
+  position: absolute;
+  left: var(--tip-point);
+  width: 12px;
+  height: 12px;
+  background: #242730;
+  transform: translateX(-50%) rotate(45deg);
+  border: solid #515560;
+  border-width: 0 1px 1px 0;
+  bottom: -7px;
+}
+.control-tip[data-side="bottom"]::before {
+  bottom: auto;
+  top: -7px;
+  border-width: 1px 0 0 1px;
+}
+.control-tip h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 650;
+  color: #ffc875;
+  font-size: 0.91rem;
+  margin-bottom: 0.3rem;
+}
+.control-tip div {
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #ffffff1f;
+  color: #c1dcf5;
+}

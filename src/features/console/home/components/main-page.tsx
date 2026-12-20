@@ -1,3 +1,6 @@
+import { requestMainRoute } from "@/features/actions/main-route";
+import { showDialog } from "@/components/ui/actions/menu";
+import { LinkPreview } from "@/features/linking/link-preview";
 import { ProcessorSwitch } from "@/components/ui/processor-switch";
 import { useAudioIoState } from "@/features/audio-devices/hooks/use-audio-io-state";
 import { isProgramOutputRunning } from "@/features/audio-devices/audio-state";
@@ -36,15 +39,13 @@ function scaleReading(reading: LevelReading | null, gain: number): LevelReading 
 }
 
 function LimiterStatus() {
-  const threshold = useEngineStore((s) => s.state?.master_limiter_threshold_db ?? 0);
+  const threshold = useEngineStore((s) => s.state?.master_limiter_threshold_db ?? -1);
   const reduction = useEngineStore((s) => s.signal?.limiter.master_reduction_db ?? 0);
   return (
     <div className="screen-block limiter-status">
       <div className="screen-caption">
         <span>Peak limiter</span>
-        <span className="normal-case">
-          {threshold >= -0.05 ? "Off" : `Ceiling ${threshold.toFixed(1)} dB`}
-        </span>
+        <span className="normal-case">Ceiling {threshold.toFixed(1)} dB</span>
       </div>
       <div className="flex items-center gap-3 text-xs text-ink-muted">
         Gain reduction
@@ -65,6 +66,7 @@ function LimiterStatus() {
 function ProgramPath() {
   const { data } = useAudioIoState();
   const running = isProgramOutputRunning(data);
+  const mono = data?.output_channels === 1;
   return (
     <button
       type="button"
@@ -78,9 +80,11 @@ function ProgramPath() {
       }
     >
       Program output
-      <span className={running ? "normal-case text-emerald-300" : "text-amber-300"}>
+      <span
+        className={running && !mono ? "normal-case text-emerald-300" : "normal-case text-amber-300"}
+      >
         {running
-          ? `Running · ${(data?.output_sample_rate ?? data?.engine_sample_rate ?? 0) / 1000} kHz`
+          ? `${mono ? "Mono sum" : "Running"} · ${(data?.output_sample_rate ?? data?.engine_sample_rate ?? 0) / 1000} kHz`
           : data?.output_error
             ? "Error"
             : (data?.output_status ?? "Unknown")}{" "}
@@ -146,10 +150,6 @@ function MainSignalMeters({
 export function MainPage() {
   const selectedTarget = useSelectionStore((store) => store.selectedTarget);
   const routingSnapshot = useRoutingStore((store) => store.snapshot);
-  const setRouteToMaster = useRoutingStore((store) => store.setRouteToMaster);
-  const setBusToMaster = useRoutingStore((store) => store.setBusToMaster);
-  const setChannelLinked = useLinkingStore((store) => store.setChannelLinked);
-  const setBusLinked = useLinkingStore((store) => store.setBusLinked);
   const channelLinks = useLinkingStore((store) => store.snapshot?.channels ?? []);
   const busLinks = useLinkingStore((store) => store.snapshot?.buses ?? []);
   const selectionIdentity = getResolvedSelectionIdentity(routingSnapshot, selectedTarget);
@@ -241,19 +241,13 @@ export function MainPage() {
             label={"Link " + (pairLabel ?? "pair")}
             enabled={linked}
             disabled={pairLabel === null}
-            onChange={(next) => {
-              if (selectedTarget.kind === "channel") setChannelLinked(selectedTarget.index, next);
-              else setBusLinked(selectedTarget.index, next);
-            }}
+            onChange={() => showDialog(<LinkPreview target={selectedTarget} />)}
           />
           <ProcessorSwitch
             showLabel
             label="Main LR"
             enabled={routeToMaster}
-            onChange={(next) => {
-              if (selectedTarget.kind === "channel") setRouteToMaster(selectedTarget.index, next);
-              else setBusToMaster(selectedTarget.index, next);
-            }}
+            onChange={(next) => requestMainRoute(selectedTarget, next)}
           />
         </div>
       )}

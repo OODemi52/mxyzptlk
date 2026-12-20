@@ -1,3 +1,5 @@
+import { processorMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { PowerIcon } from "@phosphor-icons/react/dist/ssr";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useConsoleStore } from "@/features/console/stores/console-store";
@@ -17,7 +19,7 @@ export function GateHomeOverview({ target }: { target: ProcessingTarget }) {
   const toggle =
     target.kind === "channel" ? engine.setChannelExpanderEnabled : engine.setBusExpanderEnabled;
   return (
-    <div className="overview-processor">
+    <div className="overview-processor" ref={menuRef(() => processorMenu(target, "gate"))}>
       <button
         aria-label="Gate processing"
         type="button"

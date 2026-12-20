@@ -1,5 +1,28 @@
-@import "tailwindcss";
-@import "@heroui/styles";
+/* Scan the app only. The HeroUI parts below follow the package's layer order.
+ * Keep dialogs, dropdowns and shared primitives alongside their parent controls. */
+@import "tailwindcss" source("../");
+@import "tw-animate-css";
+@import "@heroui/styles/base" layer(base);
+@import "@heroui/styles/base/scrollbar.css" layer(base);
+@import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/description.css" layer(components);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/tabs.css" layer(components);
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/slider.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/card.css" layer(components);
+@import "@heroui/styles/components/modal.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/scroll-shadow.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
+@import "@heroui/styles/components/select.css" layer(components);
+@import "@heroui/styles/themes/default" layer(theme);
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/variants";
 @import "./console.css";
 @import "./inspector.css";
 @import "./processing.css";
@@ -38,7 +61,7 @@
 html,
 body {
   height: 100%;
-  background-color: transparent;
+  background-color: #17181c;
   overflow: hidden;
 }
 
@@ -109,7 +132,6 @@ textarea {
 
 #root .console-tabs-shell {
   background-color: #2c2c2e;
-  background-color: -apple-system-window-background;
 }
 
 /*
@@ -301,6 +323,23 @@ textarea {
 #root .console-master-meter > div {
   min-width: 0;
   flex: 1 1 0;
+}
+
+/* A lamp updates on the signal clock. Interpolating dozens of shadow blurs
+ * between two snapshots keeps WebKit repainting during a fader gesture. */
+.meter-lamp {
+  position: relative;
+}
+.meter-lamp::after {
+  content: "";
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  inset: -5px;
+  background: radial-gradient(ellipse closest-side, currentColor 22%, transparent);
+}
+.meter-lamp[data-glow]::after {
+  visibility: visible;
 }
 
 @keyframes led-blink {

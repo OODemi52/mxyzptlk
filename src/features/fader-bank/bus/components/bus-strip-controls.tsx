@@ -1,5 +1,3 @@
-import { InputGainKnob } from "@/components/ui/knob/knob";
-
 import { useEngineStore } from "../../../engine/stores/engine-store";
 import { FaderActionButton } from "../../fader/components/fader-action-button";
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
@@ -18,9 +16,7 @@ export function BusSoloButton({
   inactiveClassName,
   isDisabled,
 }: BusActionButtonProps) {
-  const soloActive = useEngineStore(
-    (store) => store.state?.buses[index]?.solo ?? false,
-  );
+  const soloActive = useEngineStore((store) => store.state?.buses[index]?.solo ?? false);
   const setBusSolo = useEngineStore((store) => store.setBusSolo);
 
   return (
@@ -44,33 +40,30 @@ export function BusMuteButton({
   isDisabled,
 }: BusActionButtonProps) {
   const { active, mode, targetChannelIndex } = useSendOnFader();
-  const muted = useEngineStore(
-    (store) => store.state?.buses[index]?.muted ?? false,
-  );
+  const muted = useEngineStore((store) => store.state?.buses[index]?.muted ?? false);
   const setBusMute = useEngineStore((store) => store.setBusMute);
   const sendEnabled = useRoutingStore((store) =>
     active && mode === "channel-source" && targetChannelIndex !== null
-      ? (store.snapshot?.channel_routes[targetChannelIndex]?.sends[index]
-          ?.enabled ?? false)
+      ? (store.snapshot?.channel_routes[targetChannelIndex]?.sends[index]?.enabled ?? false)
       : false,
   );
   const setSendEnabled = useRoutingStore((store) => store.setSendEnabled);
-  const buttonActive =
-    active && mode === "channel-source" ? !sendEnabled : muted;
+  const buttonActive = active && mode === "channel-source" ? !sendEnabled : muted;
 
   return (
     <FaderActionButton
       label="Mute"
+      send={
+        active && mode === "channel-source" && targetChannelIndex !== null
+          ? { channel: targetChannelIndex, bus: index }
+          : undefined
+      }
       isActive={buttonActive}
       className={className}
       inactiveClassName={inactiveClassName}
       isDisabled={isDisabled}
       onPress={() => {
-        if (
-          active &&
-          mode === "channel-source" &&
-          targetChannelIndex !== null
-        ) {
+        if (active && mode === "channel-source" && targetChannelIndex !== null) {
           setSendEnabled(targetChannelIndex, index, buttonActive);
           return;
         }
@@ -78,20 +71,6 @@ export function BusMuteButton({
       }}
       activeFillColor="#ef4444"
       activeGlowColor="rgba(239,68,68,0.55)"
-    />
-  );
-}
-
-export function BusTrimPlaceholder() {
-  return (
-    <InputGainKnob
-      value={0}
-      min={-12}
-      max={12}
-      step={0.5}
-      label="Trim"
-      isDisabled
-      onChange={() => {}}
     />
   );
 }

@@ -6,7 +6,7 @@ import tsconfigPaths from "vite-tsconfig-paths";
 const { TAURI_DEV_HOST: host, MXYZPTLK_SCAN } = process.env;
 
 // https://vite.dev/config/
-export default defineConfig(async () => ({
+export default defineConfig({
   // The project-local cache sits outside the plugin's built-in node_modules exclusion.
   plugins: [
     react({ exclude: /\/(?:\.vite|scripts\/vendor)\// }),
@@ -16,14 +16,34 @@ export default defineConfig(async () => ({
       apply: "serve",
       transformIndexHtml() {
         if (MXYZPTLK_SCAN !== "1") return;
-        return [{
-          tag: "script",
-          attrs: { src: "/scripts/vendor/react-scan-0.5.7/auto.global.js" },
-          injectTo: "head-prepend",
-        }];
+        return [
+          {
+            tag: "script",
+            attrs: { src: "/scripts/vendor/react-scan-0.5.7/auto.global.js" },
+            injectTo: "head-prepend",
+          },
+        ];
       },
     },
   ],
+  // Keep the app and the dependency groups cacheable as ordinary, statically
+  // imported modules. Switching desks should never trigger a lazy network load.
+  build: {
+    target: "safari16.4",
+    cssTarget: "safari16.4",
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (!id.includes("/node_modules/")) return;
+          if (id.includes("/node_modules/@phosphor-icons/")) return "icons";
+          if (/\/node_modules\/(react|react-dom|scheduler|use-sync-external-store)\//.test(id))
+            return "react";
+          return "vendor";
+        },
+      },
+    },
+  },
   // Keep optimized chunks local to this checkout even when node_modules is shared.
   cacheDir: ".vite",
 
@@ -50,4 +70,4 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
-}));
+});

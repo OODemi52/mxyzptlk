@@ -3,16 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 type LedColor =
-  | "green"
-  | "red"
-  | "amber"
-  | "blue"
-  | "white"
-  | "gray"
-  | "purple"
-  | "cyan"
-  | "magenta"
-  | "pink";
+  "green" | "red" | "amber" | "blue" | "white" | "gray" | "purple" | "cyan" | "magenta" | "pink";
 
 type LedButtonProps = Omit<ButtonProps, "children" | "className" | "style" | "variant"> & {
   isLit?: boolean;
@@ -44,13 +35,13 @@ const ledStyles: Record<LedColor, string> = {
 const physicalFrontLitStyles: Record<LedColor, string> = {
   green: "bg-[#6ddc7e] text-black shadow-[0_0_10px_rgba(109,220,126,0.45)]",
   amber: "bg-[#f0a930] text-black shadow-[0_0_10px_rgba(240,169,48,0.45)]",
-  red: "bg-[#ef4444] text-white shadow-[0_0_10px_rgba(239,68,68,0.5)]",
-  blue: "bg-[#3b82f6] text-white shadow-[0_0_10px_rgba(59,130,246,0.45)]",
+  red: "bg-[#ef4444] text-black shadow-[0_0_10px_rgba(239,68,68,0.5)]",
+  blue: "bg-[#3b82f6] text-black shadow-[0_0_10px_rgba(59,130,246,0.45)]",
   white: "bg-[#e5e5e5] text-black shadow-[0_0_8px_rgba(255,255,255,0.45)]",
   gray: "bg-[#4a4a4f] text-zinc-100",
   purple: "bg-[#a78bfa] text-black shadow-[0_0_10px_rgba(167,139,250,0.45)]",
   cyan: "bg-[#22d3ee] text-black shadow-[0_0_10px_rgba(34,211,238,0.45)]",
-  magenta: "bg-[#ec4899] text-white shadow-[0_0_10px_rgba(236,72,153,0.45)]",
+  magenta: "bg-[#ec4899] text-black shadow-[0_0_10px_rgba(236,72,153,0.45)]",
   pink: "bg-[#f472b6] text-black shadow-[0_0_10px_rgba(244,114,182,0.45)]",
 };
 

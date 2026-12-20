@@ -115,6 +115,7 @@ export function GatePanel() {
     <div className="control-deck">
       <div className="encoder-bank">
         <InputGainKnob
+          control="gateThreshold"
           editable
           value={expander.expander_threshold_db}
           min={THRESHOLD_MIN}
@@ -126,6 +127,7 @@ export function GatePanel() {
           onChange={setThreshold}
         />
         <InputGainKnob
+          control="gateRatio"
           editable
           value={expander.expander_ratio}
           min={RATIO_MIN}
@@ -137,6 +139,7 @@ export function GatePanel() {
           onChange={setRatio}
         />
         <InputGainKnob
+          control="gateAttack"
           editable
           value={expander.expander_attack_ms}
           min={ATTACK_MIN}
@@ -148,6 +151,7 @@ export function GatePanel() {
           onChange={setAttack}
         />
         <InputGainKnob
+          control="gateHold"
           editable
           value={expander.expander_hold_ms}
           min={HOLD_MIN}
@@ -159,6 +163,7 @@ export function GatePanel() {
           onChange={setHold}
         />
         <InputGainKnob
+          control="gateRelease"
           editable
           value={expander.expander_release_ms}
           min={RELEASE_MIN}
@@ -170,6 +175,7 @@ export function GatePanel() {
           onChange={setRelease}
         />
         <InputGainKnob
+          control="gateRange"
           editable
           value={expander.expander_range_db}
           min={RANGE_MIN}
@@ -181,6 +187,7 @@ export function GatePanel() {
           onChange={setRange}
         />
         <InputGainKnob
+          control="gateDetector"
           editable
           value={expander.expander_sidechain_hpf_hz}
           min={SC_HPF_MIN}

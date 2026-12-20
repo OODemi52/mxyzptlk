@@ -1,0 +1,30 @@
+.send-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 0.08rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.send-destination[data-slot-label]::before {
+  content: attr(data-slot-label);
+  font-size: 0.9em;
+  color: #c8cbd4;
+}
+.send-destination[aria-pressed="true"]::before {
+  color: var(--accent);
+}
+.send-destination:is(:hover, :focus-visible) {
+  outline: 1px solid var(--accent);
+}
+/* Keep both edge faders' delayed value tips inside the console clip. */
+.send-strip:first-child .mixer-fader-tooltip {
+  left: 0;
+  translate: none;
+}
+.send-strip:last-child .mixer-fader-tooltip {
+  left: auto;
+  right: 0;
+  translate: none;
+}

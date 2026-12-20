@@ -1,0 +1,36 @@
+/* Keep monitor and program devices distinguishable when their names share a prefix. */
+#root .console-screen .device-assignment .select__trigger {
+  height: auto;
+  padding-block: 0.28rem;
+}
+#root .console-screen .device-assignment .select__value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+#root .console-screen .device-assignment .select__value,
+.device-assignment .select__value > span:first-child {
+  white-space: normal;
+}
+@container (width < 30rem) {
+  .console-screen .device-assignment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.24rem 0.48rem;
+  }
+  .device-assignment .select {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .device-assignment > button {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+  .device-assignment > span:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+}

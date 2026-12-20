@@ -27,11 +27,16 @@
 .inspector-heading > svg {
   color: var(--accent);
 }
+.inspector-heading h2,
+.inspector-heading > span {
+  white-space: nowrap;
+  flex: none;
+}
 .inspector-heading h2 {
   font-weight: 650;
   font-size: 0.88rem;
 }
-.inspector-heading span {
+.inspector-heading > span {
   padding-left: 0.7rem;
   margin-left: 0.25rem;
   border-left: 1px solid #484a52;
@@ -179,4 +184,65 @@
 }
 .monitor-switches {
   width: 52%;
+}
+
+.source-inspect {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #ffffff20;
+  border-radius: 0.35rem;
+  background: #22252c;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+.source-inspect:hover,
+.source-inspect:focus-visible {
+  border-color: var(--accent);
+}
+.source-inspect span {
+  color: var(--accent);
+}
+
+.inspector-actions {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  cursor: pointer;
+  color: #b9bfcb;
+  border: 1px solid #ffffff1c;
+  border-radius: 0.42rem;
+  background: #ffffff06;
+}
+.inspector-actions:hover {
+  color: #ffca75;
+  border-color: #ecc37277;
+}
+.inspector-heading strong {
+  min-width: 0;
+}
+.inspector-heading .button {
+  flex-shrink: 0;
+}
+@container (width < 32rem) {
+  .inspector-heading {
+    gap: 0.4rem;
+  }
+  .inspector-heading > svg:first-child {
+    display: none;
+  }
+  .inspector-heading > span {
+    padding-left: 0.38rem;
+    margin-left: 0;
+  }
+  .inspector-heading h2 {
+    font-size: 0.81rem;
+  }
+  #root .inspector-heading .button {
+    padding-inline: 0.5rem;
+  }
 }

@@ -1,7 +1,8 @@
 import { useRef } from "react";
 import { Tabs } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
-import { PowerIcon, MetronomeIcon, FadersIcon } from "@phosphor-icons/react/dist/ssr";
+import { PowerIcon, MetronomeIcon, FadersIcon, StackIcon } from "@phosphor-icons/react/dist/ssr";
+import { menuRef, reviewChange } from "@/components/ui/actions/menu";
 import { AppSelect } from "@/components/ui/app-select";
 import { LedButton } from "@/components/ui/button/led-button";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
@@ -9,7 +10,6 @@ import type { EffectKind } from "@/features/engine/types";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { LevelBar } from "@/features/console/home/components/level-bar";
 import { useOutputMeterState } from "@/features/console/home/hooks/use-output-meter-state";
-import { useFaderBankStore } from "@/features/fader-bank/stores/fader-bank-store";
 import { useMuteGroupsStore } from "@/features/mute-groups/stores/mute-groups-store";
 import { useLinkingStore } from "@/features/linking/stores/linking-store";
 import {
@@ -19,18 +19,28 @@ import {
 import { useSendOnFader } from "@/features/routing/hooks/use-send-on-fader";
 import { getBusDisplayName } from "@/features/routing/strip-identity";
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
-import { useSelectionStore } from "@/features/selection/stores/selection-store";
 import { prepareEffectBus } from "@/services/api/effects";
 import { runMixTransaction } from "@/services/mix-transaction";
 import { useEffectSlot } from "../hooks/use-effect-slot";
-import { matchesPreset, names, presets, slots, tapInterval } from "../rack";
+import { effectMenu, openEffect, toggleEffectSends } from "../effect-actions";
+import {
+  describeTone,
+  matchesPreset,
+  names,
+  presets,
+  returnState,
+  slots,
+  tapInterval,
+} from "../rack";
 import { EffectPlot } from "./effect-plot";
+import { RackOverview } from "./rack-overview";
 import "./effects.css";
+import "./rack-overview.css";
 
 function SlotLabel({ kind }: { kind: EffectKind }) {
   const settings = useEngineStore((s) => s.state?.[kind]);
   const direct = useRoutingStore((s) => s.snapshot?.buses[settings?.bus_index ?? -1]?.to_master);
-  const on = settings?.enabled && (!direct || kind === "reverb");
+  const on = settings && returnState(kind, settings.enabled, direct ?? true) === "on";
   return (
     <span className="fx-tab">
       <span>
@@ -38,12 +48,17 @@ function SlotLabel({ kind }: { kind: EffectKind }) {
         {names[kind]}
       </span>
       <small>
-        {settings
-          ? "Bus " +
-            (settings.bus_index + 1) +
-            " · " +
-            (on ? settings.return_gain_db.toFixed(1) + " dB" : "Off")
-          : "Unavailable"}
+        {settings ? (
+          <>
+            Bus {settings.bus_index + 1}
+            <span className="fx-tab-gain">
+              {" "}
+              · {on ? settings.return_gain_db.toFixed(1) + " dB" : "Off"}
+            </span>
+          </>
+        ) : (
+          "Unavailable"
+        )}
       </small>
     </span>
   );
@@ -51,7 +66,7 @@ function SlotLabel({ kind }: { kind: EffectKind }) {
 
 function FeedMeter({ index, muted }: { index: number; muted: boolean }) {
   const reading = useOutputMeterState({ kind: "bus", index });
-  return <LevelBar label={muted ? "Muted" : "Bus feed"} reading={reading} muted={muted} />;
+  return <LevelBar label={muted ? "Muted" : "Post-fader"} reading={reading} muted={muted} />;
 }
 
 function TapTempo({ onTap }: { onTap: (ms: number) => void }) {
@@ -96,39 +111,30 @@ function EffectPage() {
   if (!settings || !routing) return <p>Effect unavailable. Check the audio engine.</p>;
   const name = getBusDisplayName(bus, index);
   const dry = bus?.to_master ?? true;
-  const active = settings.enabled && (!dry || kind === "reverb");
+  const active = returnState(kind, settings.enabled, dry) === "on";
   const muted = Boolean(feed?.muted || groupMuted);
   const count = routing.channel_routes.filter(
     (route) => route.sends[index]?.enabled && route.sends[index].level > 0,
   ).length;
-  const title =
-    "time_ms" in settings
-      ? settings.time_ms + " ms"
-      : "rate_hz" in settings
-        ? settings.rate_hz.toFixed(2) + " Hz"
-        : settings.decay_seconds.toFixed(1) + " s";
-  const toggleSends = () => {
-    if (!fadersActive) {
-      useSelectionStore.getState().setSelectedTarget({ kind: "bus", index });
-      useFaderBankStore.getState().setBankLayer("channel");
-    }
-    useRoutingStore.getState().setSendsOnFaderActive(!fadersActive);
-  };
-  const prepareBus = () => {
+  const title = describeTone(settings).primary;
+  const toggleSends = () => toggleEffectSends(index);
+  const prepareBus = async () => {
     if (!bus || prepare.isPending) return;
     if (
-      window.confirm(
-        "Prepare “" +
-          name +
-          "” for " +
-          names[kind] +
-          "? Its direct Main LR audio will stop. Existing sends and bus level stay as set. The return will stay bypassed.",
-      )
+      (await reviewChange({
+        title: "Prepare bus for " + names[kind] + "?",
+        detail: name,
+        message:
+          "Its direct Main LR audio will stop. Existing sends and bus level stay as set. The return will stay bypassed.",
+        accept: "Prepare bus",
+      })) &&
+      useRoutingStore.getState().snapshot?.buses[index] === bus &&
+      useEngineStore.getState().state?.[kind].bus_index === index
     )
       prepare.mutate();
   };
   return (
-    <div className="fx-page">
+    <div className="fx-page" data-effect={kind} ref={menuRef(() => effectMenu(kind))}>
       <div className="fx-panel">
         <div className="fx-row">
           <strong>{title}</strong>
@@ -225,26 +231,48 @@ function EffectPage() {
 
 export function EffectsRack() {
   const kind = useConsoleStore((s) => s.activeEffect);
+  const rackVisible = useConsoleStore((s) => s.rackVisible);
   return (
     <div className="screen-tabs fx-rack">
       <Tabs
         aria-label="Effects"
-        selectedKey={kind}
-        onSelectionChange={(key) => useConsoleStore.setState({ activeEffect: key as EffectKind })}
+        selectedKey={rackVisible ? "rack" : kind}
+        onSelectionChange={(key) => {
+          if (key === "rack") useConsoleStore.setState({ rackVisible: true });
+          else openEffect(key as EffectKind);
+        }}
         className="flex h-full min-h-0 flex-col"
       >
         <Tabs.ListContainer className="shrink-0">
           <Tabs.List className="screen-tab-list">
+            <Tabs.Tab id="rack" className="screen-tab" aria-label="Rack">
+              <span className="fx-tab">
+                <span>
+                  <StackIcon size={14} weight="bold" />
+                  Rack
+                </span>
+                <small>Overview</small>
+              </span>
+            </Tabs.Tab>
             {slots.map((slot) => (
-              <Tabs.Tab key={slot} id={slot} className="screen-tab">
+              <Tabs.Tab
+                key={slot}
+                id={slot}
+                aria-label={names[slot]}
+                className="screen-tab"
+                ref={menuRef(() => effectMenu(slot))}
+              >
                 <SlotLabel kind={slot} />
               </Tabs.Tab>
             ))}
           </Tabs.List>
         </Tabs.ListContainer>
+        <Tabs.Panel id="rack" className="min-h-0 flex-1 overflow-hidden">
+          {rackVisible && <RackOverview />}
+        </Tabs.Panel>
         {slots.map((slot) => (
           <Tabs.Panel key={slot} id={slot} className="min-h-0 flex-1 overflow-auto">
-            {slot === kind && <EffectPage key={slot} />}
+            {!rackVisible && slot === kind && <EffectPage key={slot} />}
           </Tabs.Panel>
         ))}
       </Tabs>

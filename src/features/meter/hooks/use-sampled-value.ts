@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { subscribeTicker } from "../utils/shared-ticker";
 
-export function useSampledValue(value: number, intervalMs = 150) {
-  const [sampled, setSampled] = useState(value);
+type Source = number | (() => number);
+
+const read = (source: Source) => (typeof source === "function" ? source() : source);
+
+export function useSampledValue(value: Source, intervalMs = 150) {
+  const [sampled, setSampled] = useState(() => read(value));
   const latestRef = useRef(value);
+  const enabled = Number.isFinite(intervalMs) && intervalMs > 0;
 
   useEffect(() => {
     latestRef.current = value;
   }, [value]);
 
   useEffect(() => {
-    if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
-      return undefined;
-    }
-
+    if (!enabled) return;
     return subscribeTicker(intervalMs, () => {
-      setSampled(latestRef.current);
+      setSampled(read(latestRef.current));
     });
-  }, [intervalMs]);
+  }, [enabled, intervalMs]);
 
-  return !Number.isFinite(intervalMs) || intervalMs <= 0 ? value : sampled;
+  return enabled ? sampled : read(value);
 }

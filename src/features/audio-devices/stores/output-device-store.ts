@@ -6,11 +6,10 @@ import {
   listOutputDevices as apiListOutputDevices,
   setOutputDevice as apiSetOutputDevice,
 } from "@/services/api/devices";
-import type {
-  AudioIoStateSnapshot,
-  OutputDeviceInfo,
-} from "../../engine/types";
+import type { AudioIoStateSnapshot, OutputDeviceInfo } from "../../engine/types";
 import { appQueryClient } from "@/provider";
+import { acceptAudioSnapshot } from "./diagnostics-store";
+import { reviewDevice } from "../review-device";
 
 type OutputDeviceStore = {
   devices: OutputDeviceInfo[];
@@ -21,10 +20,7 @@ type OutputDeviceStore = {
   resamplingActive: boolean;
   isChanging: boolean;
   error: string | null;
-  applySnapshot: (
-    devices: OutputDeviceInfo[],
-    audioState: AudioIoStateSnapshot,
-  ) => void;
+  applySnapshot: (devices: OutputDeviceInfo[], audioState: AudioIoStateSnapshot) => void;
   applyAudioState: (audioState: AudioIoStateSnapshot) => void;
   refreshDevices: () => Promise<void>;
   selectDevice: (id: string) => Promise<void>;
@@ -43,9 +39,7 @@ export const useOutputDeviceStore = create<OutputDeviceStore>((set) => ({
   applySnapshot: (devices, audioState) => {
     const selectedId = audioState.selected_output_device_id;
     const match =
-      selectedId === null
-        ? null
-        : (devices.find((device) => device.id === selectedId) ?? null);
+      selectedId === null ? null : (devices.find((device) => device.id === selectedId) ?? null);
     set({
       devices,
       selectedDeviceId: selectedId,
@@ -61,12 +55,8 @@ export const useOutputDeviceStore = create<OutputDeviceStore>((set) => ({
       const selectionUnchanged = selectedId === store.selectedDeviceId;
       return {
         selectedDeviceId: selectedId,
-        selectedDeviceName: selectionUnchanged
-          ? store.selectedDeviceName
-          : null,
-        selectedDeviceAvailable: selectionUnchanged
-          ? store.selectedDeviceAvailable
-          : true,
+        selectedDeviceName: selectionUnchanged ? store.selectedDeviceName : null,
+        selectedDeviceAvailable: selectionUnchanged ? store.selectedDeviceAvailable : true,
         sampleRate: audioState.output_sample_rate,
         resamplingActive: audioState.output_resampling_active,
       };
@@ -78,25 +68,37 @@ export const useOutputDeviceStore = create<OutputDeviceStore>((set) => ({
         apiListOutputDevices(),
         fetchAudioIoState(),
       ]);
-      useOutputDeviceStore.getState().applySnapshot(devices, audioState);
+      // Device enumeration may finish after a more recent status request.
+      const latest = acceptAudioSnapshot(audioState);
+      const store = useOutputDeviceStore.getState();
+      if (latest !== audioState) {
+        store.applyAudioState(latest);
+        return;
+      }
+      store.applySnapshot(devices, latest);
+      appQueryClient.setQueryData(["audio-io-state"], latest);
     } catch (error) {
       console.error(error);
     }
   },
   selectDevice: async (id) => {
+    const before = useOutputDeviceStore.getState();
+    if (before.isChanging) return;
     set({ isChanging: true, error: null });
     try {
+      if (!(await reviewDevice("program", id, before))) return;
       await apiSetOutputDevice(id);
-      await useOutputDeviceStore.getState().refreshDevices();
-      await appQueryClient.invalidateQueries({ queryKey: ["audio-io-state"] });
     } catch (error) {
       console.error(error);
       set({ error: error instanceof Error ? error.message : String(error) });
     } finally {
+      // The engine remembers the exact device for retry even when start fails.
+      await useOutputDeviceStore.getState().refreshDevices();
       set({ isChanging: false });
     }
   },
   clearDevice: async () => {
+    if (useOutputDeviceStore.getState().isChanging) return;
     set({ isChanging: true, error: null });
     try {
       await apiClearOutputDevice();

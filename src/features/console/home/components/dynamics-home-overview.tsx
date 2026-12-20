@@ -1,3 +1,5 @@
+import { processorMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { PowerIcon } from "@phosphor-icons/react/dist/ssr";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useConsoleStore } from "@/features/console/stores/console-store";
@@ -17,7 +19,7 @@ export function DynamicsHomeOverview({ target }: { target: ProcessingTarget }) {
   const toggle =
     target.kind === "channel" ? engine.setChannelCompressorEnabled : engine.setBusCompressorEnabled;
   return (
-    <div className="overview-processor">
+    <div className="overview-processor" ref={menuRef(() => processorMenu(target, "dynamics"))}>
       <button
         aria-label="Dynamics processing"
         type="button"

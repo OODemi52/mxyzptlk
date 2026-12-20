@@ -35,6 +35,7 @@ export type ExpanderReductionSnapshot = {
 };
 
 export type SignalSnapshot = {
+  details?: MeterDetails;
   levels: LevelSnapshot;
   limiter: LimiterReductionSnapshot;
   compressor: CompressorReductionSnapshot;
@@ -42,6 +43,13 @@ export type SignalSnapshot = {
   input: InputStatusSnapshot;
   rta: RtaSnapshot;
 };
+
+/** Extra peaks are measured and transferred only while their page is visible. */
+export type MeterDetails =
+  | { kind: "io"; inputs: number[]; program: [number, number]; monitor: [number, number] }
+  | { kind: "fx"; reverb: [number, number]; delay: [number, number]; chorus: [number, number] };
+
+export type MeterView = "off" | MeterDetails["kind"];
 
 export type RtaTarget = {
   kind: "none" | "channel" | "bus" | "master";

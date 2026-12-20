@@ -10,10 +10,13 @@ export function useLinkingSync() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["linking-snapshot"],
     queryFn: fetchLinkingSnapshot,
+    staleTime: Infinity,
   });
 
   useEffect(() => {
-    if (data) {
+    // Bootstrap only. A delayed query effect must never replay a cached
+    // snapshot over a newer control edit or a transaction's fresh read.
+    if (data && !useLinkingStore.getState().snapshot) {
       setSnapshot(data);
     }
   }, [data, setSnapshot]);

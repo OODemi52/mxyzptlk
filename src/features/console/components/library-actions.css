@@ -1,0 +1,116 @@
+.profile-row,
+.session-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.48rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.38rem;
+  background-color: #17191f;
+}
+.profile-row:hover,
+.session-row:hover {
+  background-color: #1f222a;
+  border-color: #ffffff32;
+}
+.profile-row[data-selected="true"] {
+  border-color: #eeae48b3;
+  background-color: #34291d;
+}
+.profile-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.profile-row > button:first-child span:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.profile-row > button:first-child span:last-child {
+  flex-shrink: 0;
+  color: #aeb3bf;
+  font-size: 0.63rem;
+  font-weight: 450;
+}
+.session-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.profile-actions {
+  display: grid;
+  grid-template-columns: 1.05fr 0.7fr 1fr 1.2fr 1.05fr;
+  gap: 0.36rem;
+}
+#root .console-screen .profile-actions .button {
+  width: 100%;
+  padding-inline: 0.25rem;
+}
+#root .session-row-actions .button {
+  padding-inline: 0.55rem;
+}
+.library-menu-key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.95rem;
+  height: 1.8rem;
+  border: 1px solid #ffffff19;
+  border-radius: 0.35rem;
+  background-color: #ffffff08;
+  color: #d4d7de;
+  cursor: pointer;
+}
+.library-menu-key:hover {
+  background-color: #ffffff20;
+}
+.profile-row > button:focus-visible,
+.library-menu-key:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.library-menu-key:disabled,
+.profile-row > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@container (width < 31rem) {
+  .session-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .session-row-actions .library-menu-key {
+    margin-left: auto;
+  }
+  .profile-row > button:first-child {
+    align-items: start;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  #root .console-screen .profile-library.card {
+    gap: 0.4rem;
+    padding: 0.4rem;
+  }
+  #root .console-screen .profile-library .button {
+    padding-inline: 0.5rem;
+  }
+  .profile-actions {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  #root .console-screen .profile-actions .button {
+    padding-inline: 0.15rem;
+    font-size: 0.63rem !important;
+    grid-column: span 2;
+  }
+  #root .console-screen .profile-actions .button:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+}

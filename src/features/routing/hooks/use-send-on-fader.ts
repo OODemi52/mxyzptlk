@@ -1,62 +1,25 @@
-import { useMemo } from "react";
-
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
 import { useSelectionStore } from "@/features/selection/stores/selection-store";
 
-type SendOnFaderMode = "bus-target" | "channel-source" | null;
-
 export function useSendOnFader() {
-  const snapshot = useRoutingStore((store) => store.snapshot);
-  const sendsOnFaderRequested = useRoutingStore(
-    (store) => store.sendsOnFaderActive,
+  const target = useSelectionStore((s) => s.selectedTarget);
+  const requestedActive = useRoutingStore((s) => s.sendsOnFaderActive);
+  // Do not subscribe every fader and mute button to the full routing matrix.
+  const targetBus = useRoutingStore(({ snapshot }) =>
+    target.kind === "bus" ? (snapshot?.buses[target.index] ?? null) : null,
   );
-  const selectedTarget = useSelectionStore((store) => store.selectedTarget);
-
-  return useMemo(() => {
-    const buses = snapshot?.buses ?? [];
-    const channelRoutes = snapshot?.channel_routes ?? [];
-
-    if (selectedTarget.kind === "bus") {
-      const targetBus =
-        selectedTarget.index >= 0 && selectedTarget.index < buses.length
-          ? buses[selectedTarget.index]
-          : null;
-
-      return {
-        requestedActive: sendsOnFaderRequested,
-        active: sendsOnFaderRequested && targetBus !== null,
-        canActivate: targetBus !== null,
-        mode: "bus-target" as SendOnFaderMode,
-        targetBusIndex: targetBus ? selectedTarget.index : null,
-        targetBus,
-        targetChannelIndex: null as number | null,
-      };
-    }
-
-    if (selectedTarget.kind === "channel") {
-      const hasChannelRoute =
-        selectedTarget.index >= 0 &&
-        selectedTarget.index < channelRoutes.length;
-
-      return {
-        requestedActive: sendsOnFaderRequested,
-        active: sendsOnFaderRequested && hasChannelRoute,
-        canActivate: hasChannelRoute,
-        mode: "channel-source" as SendOnFaderMode,
-        targetBusIndex: null as number | null,
-        targetBus: null as (typeof buses)[number] | null,
-        targetChannelIndex: hasChannelRoute ? selectedTarget.index : null,
-      };
-    }
-
-    return {
-      requestedActive: sendsOnFaderRequested,
-      active: false,
-      canActivate: false,
-      mode: null as SendOnFaderMode,
-      targetBusIndex: null as number | null,
-      targetBus: null as (typeof buses)[number] | null,
-      targetChannelIndex: null as number | null,
-    };
-  }, [selectedTarget, sendsOnFaderRequested, snapshot]);
+  const hasChannel = useRoutingStore(
+    ({ snapshot }) => target.kind === "channel" && !!snapshot?.channel_routes[target.index],
+  );
+  const canActivate = !!targetBus || hasChannel;
+  return {
+    requestedActive,
+    active: requestedActive && canActivate,
+    canActivate,
+    mode:
+      target.kind === "channel" ? "channel-source" : target.kind === "bus" ? "bus-target" : null,
+    targetBus,
+    targetBusIndex: target.kind === "bus" && targetBus ? target.index : null,
+    targetChannelIndex: target.kind === "channel" && hasChannel ? target.index : null,
+  } as const;
 }

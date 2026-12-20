@@ -1,8 +1,16 @@
-import { NumericReadout, type NumericInput } from "./numeric-readout";
-import { useEffect, useMemo, useRef } from "react";
+import { controls, type ControlId, type NumericInput } from "./control";
+import { valueMenu } from "./value-actions";
+import { menuRef, type ActionMenu } from "../actions/menu";
+import { NumericReadout } from "./numeric-readout";
+import { ControlScope, useControlValidity } from "./context";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
 export type InputGainKnobProps = {
+  control: ControlId;
+  menu?: () => ActionMenu;
+  detail?: string;
+  reset?: number;
   value: number;
   min?: number;
   max?: number;
@@ -28,6 +36,10 @@ function getPrecision(step: number) {
 }
 
 export function InputGainKnob({
+  control,
+  menu,
+  detail: explicitDetail,
+  reset,
   value,
   min = -24,
   max = 24,
@@ -37,9 +49,11 @@ export function InputGainKnob({
   valueDisplay,
   valueAriaDisplay,
   onChange,
-  editable,
+  editable = true,
   tone = "amber",
 }: InputGainKnobProps) {
+  const scope = useContext(ControlScope);
+  const detail = explicitDetail ?? scope;
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -58,7 +72,8 @@ export function InputGainKnob({
     };
   }, [max, min, step]);
 
-  const displayValue = roundToStep(value);
+  // Coarse drag steps must not alter a value from a preset or typed entry.
+  const displayValue = clamp(value, min, max);
   const range = Math.max(max - min, step);
   const normalized = clamp((displayValue - min) / range, 0, 1);
   const angle = MIN_ANGLE + normalized * (MAX_ANGLE - MIN_ANGLE);
@@ -104,7 +119,7 @@ export function InputGainKnob({
   );
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (isDisabled) {
+    if (isDisabled || event.button !== 0 || event.ctrlKey || !event.isPrimary) {
       return;
     }
     event.preventDefault();
@@ -163,6 +178,31 @@ export function InputGainKnob({
     }
   };
 
+  const info = controls[control];
+  const scale = info.unit === "%" || control === "pan" ? 100 : 1;
+  const entry =
+    typeof editable === "object"
+      ? editable
+      : {
+          min: min * scale,
+          max: max * scale,
+          value: value * scale,
+          commit: (v: number) => onChange(clamp(v / scale, min, max)),
+        };
+  const capture = useControlValidity(control, info.name, detail, entry, isDisabled);
+  const build =
+    menu ??
+    (() =>
+      valueMenu({
+        id: control,
+        entry,
+        label: info.name,
+        disabled: isDisabled,
+        detail,
+        reset,
+        valid: capture(),
+      }));
+
   const markerClass =
     tone === "green"
       ? "bg-[#6ddc7e] shadow-[0_0_6px_rgba(109,220,126,0.6)]"
@@ -170,6 +210,8 @@ export function InputGainKnob({
 
   return (
     <div
+      ref={menuRef(build)}
+      data-control={control}
       className={["encoder flex flex-col items-center gap-1", isDisabled ? "opacity-60" : ""].join(
         " ",
       )}
@@ -230,11 +272,10 @@ export function InputGainKnob({
           label={label}
           text={displayText}
           disabled={isDisabled}
-          entry={
-            editable === true
-              ? { value, min, max, commit: (v) => onChange(roundToStep(v)) }
-              : editable
-          }
+          control={control}
+          entry={entry}
+          menu={build}
+          detail={detail}
         />
       ) : (
         <div className="text-[0.6rem] text-ink-muted">{displayText}</div>

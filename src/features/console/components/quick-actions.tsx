@@ -1,9 +1,14 @@
+import { menuRef } from "@/components/ui/actions/menu";
+import { libraryMenu, selectionActions } from "@/features/actions/utility-menu";
+import { outputMenu, recordingMenu } from "@/features/actions/page-menu";
 import {
   FadersIcon,
   FolderOpenIcon,
   RecordIcon,
-  HeadphonesIcon,
+  SpeakerHighIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { MonitorPicker } from "@/features/audio-devices/components/monitor-picker";
+import { BankToggle } from "@/features/fader-bank/fader/components/bank-toggle";
 import { useConsoleStore } from "../stores/console-store";
 
 export function QuickActions() {
@@ -12,6 +17,7 @@ export function QuickActions() {
   const actions = [
     {
       label: "Mix",
+      menu: selectionActions,
       Icon: FadersIcon,
       active: !activeMode && activeTab === "home" && activeHomeTab === "home",
       open: () =>
@@ -19,6 +25,7 @@ export function QuickActions() {
     },
     {
       label: "Profiles",
+      menu: libraryMenu,
       Icon: FolderOpenIcon,
       active: !activeMode && activeTab === "library" && activeLibraryTab === "profiles",
       open: () =>
@@ -30,13 +37,15 @@ export function QuickActions() {
     },
     {
       label: "Recorder",
+      menu: recordingMenu,
       Icon: RecordIcon,
       active: activeMode === "utility",
       open: () => useConsoleStore.setState({ activeMode: "utility" }),
     },
     {
       label: "Outputs",
-      Icon: HeadphonesIcon,
+      menu: outputMenu,
+      Icon: SpeakerHighIcon,
       active: !activeMode && activeTab === "setup" && activeSetupTab === "output",
       open: () =>
         useConsoleStore.setState({
@@ -48,9 +57,10 @@ export function QuickActions() {
   ];
   return (
     <nav className="quick-actions" aria-label="Quick actions">
-      {actions.map(({ label, Icon, active, open }) => (
+      {actions.map(({ label, Icon, active, open, menu }) => (
         <button
           key={label}
+          ref={menuRef(menu)}
           type="button"
           title={"Open " + label}
           aria-label={"Open " + label}
@@ -61,6 +71,8 @@ export function QuickActions() {
           <span>{label}</span>
         </button>
       ))}
+      <MonitorPicker />
+      <BankToggle />
     </nav>
   );
 }

@@ -2,16 +2,14 @@ import { AppTooltip } from "@/components/ui/app-tooltip";
 import type { CSSProperties } from "react";
 import { MeterLedStack } from "../../meter/components/meter-led-stack";
 import { usePeakHold } from "../../meter/hooks/use-peak-hold";
-import { useSampledValue } from "../../meter/hooks/use-sampled-value";
+import { MeterReadout } from "../../meter/components/meter-readout";
 import type { LevelReading } from "../../meter/types/meter";
 import {
   clamp01,
   dbToIndex,
   dbToLitCount,
   defaultClipDb,
-  defaultPalette,
   defaultWarnDb,
-  getZoneForDb,
   maxDb,
   minDb,
   toDb,
@@ -99,9 +97,6 @@ function MasterMeterStack({
     holdMs,
     decayStepsPerSecond,
   });
-  const sampledRmsDb = useSampledValue(rmsDb, tooltipSampleMs);
-  const tooltipZone = getZoneForDb(sampledRmsDb, warnDb, clipDb);
-  const tooltipColor = defaultPalette[tooltipZone].fill;
 
   const meterElement = (
     <div
@@ -144,7 +139,9 @@ function MasterMeterStack({
 
   return (
     <AppTooltip
-      content={<span style={{ color: tooltipColor }}>{sampledRmsDb.toFixed(1)} dBFS</span>}
+      content={
+        <MeterReadout rmsDb={rmsDb} warnDb={warnDb} clipDb={clipDb} sampleMs={tooltipSampleMs} />
+      }
       delay={120}
       closeDelay={80}
       triggerClassName="block h-full min-h-0 w-full"

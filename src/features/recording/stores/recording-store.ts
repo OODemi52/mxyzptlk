@@ -21,6 +21,15 @@ export const useRecordingStore = create<RecordingStore>()(
     {
       name: "mxyzptlk-recording",
       version: 1,
+      merge: (saved, current) => {
+        if (!saved || typeof saved !== "object") return current;
+        return {
+          ...current,
+          name: "name" in saved && typeof saved.name === "string" ? saved.name : current.name,
+          folder:
+            "folder" in saved && typeof saved.folder === "string" ? saved.folder : current.folder,
+        };
+      },
       partialize: ({ name, folder }) => ({ name, folder }),
     },
   ),

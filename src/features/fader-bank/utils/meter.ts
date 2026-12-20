@@ -1,56 +1,40 @@
-import { clamp01, toDb } from "../../meter/utils/utils";
+import type { SignalSnapshot } from "../../meter/types/meter";
 
-export type MeterState = {
-  peak: number;
-  rms: number;
-};
+export type StripGroup = "channels" | "buses";
 
-export type ActiveMeterState = MeterState & {
-  active: boolean;
-};
+// Physical order from the bottom up. Compare against the linear thresholds
+// directly so a small change across a lamp boundary is never rounded away.
+function level(db: number, tone: "ok" | "warn" | "clip", label = String(db)) {
+  return { kind: "level", label, tone, threshold: 10 ** (db / 20) } as const;
+}
 
-const QUANTIZE_DB_STEP = 1;
+export const stripSegments = [
+  { kind: "gate", label: "Gate", tone: "clip" },
+  level(-60, "ok"),
+  level(-30, "ok"),
+  level(-18, "ok"),
+  level(-12, "warn"),
+  level(-6, "warn"),
+  { kind: "compressor", label: "COMP", tone: "compressor" },
+  level(-3, "clip", "CLIP"),
+] as const;
 
-const quantizeDb = (db: number) =>
-  Math.round(db / QUANTIZE_DB_STEP) * QUANTIZE_DB_STEP;
-
-const quantizeReading = (reading: MeterState | null | undefined) => ({
-  peak: quantizeDb(toDb(clamp01(reading?.peak ?? 0))),
-  rms: quantizeDb(toDb(clamp01(reading?.rms ?? 0))),
-});
-
-export const areMeterStatesEqual = (
-  a: MeterState | null | undefined,
-  b: MeterState | null | undefined,
-) => (a?.peak ?? 0) === (b?.peak ?? 0) && (a?.rms ?? 0) === (b?.rms ?? 0);
-
-export const areMeterStatesQuantizedEqual = (
-  a: MeterState | null | undefined,
-  b: MeterState | null | undefined,
-) => {
-  const qa = quantizeReading(a);
-  const qb = quantizeReading(b);
-  return qa.peak === qb.peak && qa.rms === qb.rms;
-};
-
-export const areActiveMeterStatesEqual = (
-  a: ActiveMeterState | null | undefined,
-  b: ActiveMeterState | null | undefined,
-) =>
-  (a?.active ?? false) === (b?.active ?? false) &&
-  areMeterStatesEqual(a, b);
-
-export const areActiveMeterStatesQuantizedEqual = (
-  a: ActiveMeterState | null | undefined,
-  b: ActiveMeterState | null | undefined,
-) => {
-  const activeA = a?.active ?? false;
-  const activeB = b?.active ?? false;
-  if (activeA !== activeB) {
-    return false;
+// One bit per lamp gives Zustand a primitive to compare. The precise RMS
+// readout samples the signal independently while its tooltip is open.
+export function stripLights(signal: SignalSnapshot | null, group: StripGroup, index: number) {
+  if (!signal) return 0;
+  const reading = signal.levels[group][index];
+  const volume = reading ? Math.max(reading.peak, reading.rms) : 0;
+  let lights = 0;
+  for (let i = 0; i < stripSegments.length; i++) {
+    const segment = stripSegments[i];
+    const lit =
+      segment.kind === "gate"
+        ? signal.expander[group][index] < 0
+        : segment.kind === "compressor"
+          ? signal.compressor[group][index] < 0
+          : volume > segment.threshold;
+    if (lit) lights |= 1 << i;
   }
-  if (!activeA && !activeB) {
-    return true;
-  }
-  return areMeterStatesQuantizedEqual(a, b);
-};
+  return lights;
+}

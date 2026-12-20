@@ -1,3 +1,6 @@
+import { menuRef, openMenu } from "@/components/ui/actions/menu";
+import { utilityMenu } from "@/features/actions/utility-menu";
+import { groupsMenu, pageMenu } from "@/features/actions/page-menu";
 import { Button } from "@heroui/react";
 import type { CSSProperties } from "react";
 
@@ -64,6 +67,7 @@ export function ConsoleTabs({
           return (
             <Button
               key={tab.key}
+              ref={menuRef(() => pageMenu(tab.key))}
               aria-pressed={isActive}
               variant="ghost"
               size="sm"
@@ -83,12 +87,18 @@ export function ConsoleTabs({
           return (
             <Button
               key={mode.key}
+              ref={menuRef(mode.key === "utility" ? utilityMenu : groupsMenu)}
+              aria-haspopup={mode.key === "utility" ? "menu" : undefined}
               aria-pressed={isActive}
               variant="ghost"
               size="sm"
               className="console-nav-key"
               style={keyStyle(isActive, mode.color, mode.glow)}
-              onPress={() => onModeToggle(mode.key)}
+              onPress={(event) =>
+                mode.key === "utility"
+                  ? openMenu(utilityMenu(), event.target)
+                  : onModeToggle(mode.key)
+              }
             >
               {mode.label}
             </Button>

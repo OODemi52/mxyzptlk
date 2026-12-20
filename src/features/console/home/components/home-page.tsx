@@ -1,3 +1,6 @@
+import { menuRef } from "@/components/ui/actions/menu";
+import { stripMenu } from "@/features/actions/strip-menu";
+import { SignalPath } from "./signal-path";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { useLinkingStore } from "@/features/linking/stores/linking-store";
@@ -40,9 +43,12 @@ export function HomePage() {
 
   return (
     <div className="strip-overview">
+      <SignalPath target={target} />
       <button
         type="button"
         className="screen-block signal-overview"
+        ref={menuRef(() => stripMenu(target))}
+        data-help="levels"
         title={target.kind === "channel" ? "Open input configuration" : "Open Main routing"}
         onClick={() => open(target.kind === "channel" ? "config" : "main")}
       >

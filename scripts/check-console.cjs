@@ -19,7 +19,7 @@ async function exercise(page, url) {
         let tick = 0;
         bridge.invoke = async (cmd, args) => {
           if (cmd.startsWith("set_") || cmd.startsWith("start_")) window.edits.push([cmd, args]);
-          if (cmd === "list_profiles" || cmd === "list_recordings") return [];
+          if (cmd === "list_profiles" || cmd === "list_recording_sessions") return [];
           const result = await invoke(cmd, args);
           if (cmd === "get_engine_state") {
             for (const strip of [...result.channels, ...result.buses]) {

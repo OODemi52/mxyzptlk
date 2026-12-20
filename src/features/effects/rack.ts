@@ -4,6 +4,30 @@ export const slots = ["reverb", "delay", "chorus"] as const;
 export const names = { reverb: "Reverb", delay: "Delay", chorus: "Chorus" };
 export type EffectPatch = Partial<Effects["reverb"] & Effects["delay"] & Effects["chorus"]>;
 
+/** Reverb can stay audible on a direct bus in older mixes. New returns
+ * always require an explicit bus setup before they can be enabled. */
+export function returnState(kind: EffectKind, enabled: boolean, direct: boolean) {
+  if (!enabled) return direct ? "setup" : "bypassed";
+  return direct && kind !== "reverb" ? "blocked" : "on";
+}
+
+export function describeTone(settings: Effects[EffectKind]) {
+  if ("time_ms" in settings)
+    return {
+      primary: Math.round(settings.time_ms) + " ms",
+      secondary: Math.round(settings.feedback * 100) + "% feedback",
+    };
+  if ("rate_hz" in settings)
+    return {
+      primary: settings.rate_hz.toFixed(2) + " Hz",
+      secondary: settings.depth_ms.toFixed(1) + " ms depth",
+    };
+  return {
+    primary: settings.decay_seconds.toFixed(1) + " s",
+    secondary: Math.round(settings.damping * 100) + "% damping",
+  };
+}
+
 // A preset changes the sound only. Levels, routing and bypass belong to the operator.
 type Preset<K extends EffectKind> = {
   label: string;

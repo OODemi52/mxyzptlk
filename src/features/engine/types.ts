@@ -65,13 +65,7 @@ export type CompressorDetectorMode = "Peak" | "Rms";
 export type SoloMode = "pfl" | "afl";
 
 export type EqBandType =
-  | "LowShelf"
-  | "Peak"
-  | "HighShelf"
-  | "Notch"
-  | "BandPass"
-  | "LowPass"
-  | "HighPass";
+  "LowShelf" | "Peak" | "HighShelf" | "Notch" | "BandPass" | "LowPass" | "HighPass";
 
 export type EqBandSnapshot = {
   enabled: boolean;
@@ -110,7 +104,7 @@ export type ChorusSnapshot = {
 export type Effects = { reverb: ReverbSnapshot; delay: DelaySnapshot; chorus: ChorusSnapshot };
 export type EffectKind = keyof Effects;
 export type EffectSettings = {
-  [K in EffectKind]: { kind: K; settings: Effects[K] }
+  [K in EffectKind]: { kind: K; settings: Effects[K] };
 }[EffectKind];
 
 export type EngineStateSnapshot = Effects & {
@@ -137,14 +131,12 @@ export type OutputDeviceInfo = {
   is_default: boolean;
 };
 
-export type AudioDeviceStatus =
-  | "stopped"
-  | "starting"
-  | "running"
-  | "recovering";
+export type AudioDeviceStatus = "stopped" | "starting" | "running" | "recovering";
 
 export type AudioIoStateSnapshot = {
   engine_sample_rate: number;
+  snapshot_sequence: number;
+  startup_warning?: string | null;
   selected_input_device_id: string | null;
   input_sample_rate: number | null;
   input_channels: number | null;
@@ -155,18 +147,27 @@ export type AudioIoStateSnapshot = {
   input_generation: number;
   input_last_recovered_at_epoch_ms: number | null;
   input_dropped_frames: number;
+  input_buffered_frames: number;
+  input_target_frames: number;
+  input_primed: boolean;
+  input_underruns: number;
   input_partial_samples: number;
+  input_overloads: number;
   input_stream_errors: number;
   selected_output_device_id: string | null;
   output_sample_rate: number | null;
+  output_channels: number | null;
   output_resampling_active: boolean;
   output_status: AudioDeviceStatus;
   output_error: string | null;
   output_retry_attempt: number;
   output_generation: number;
   output_last_recovered_at_epoch_ms: number | null;
+  output_overloads: number;
+  output_stream_errors: number;
   selected_monitor_device_id: string | null;
   monitor_sample_rate: number | null;
+  monitor_channels: number | null;
   monitor_resampling_active: boolean;
   monitor_status: AudioDeviceStatus;
   monitor_error: string | null;
@@ -174,6 +175,10 @@ export type AudioIoStateSnapshot = {
   monitor_generation: number;
   monitor_last_recovered_at_epoch_ms: number | null;
   monitor_buffered_frames: number;
+  monitor_target_frames: number;
+  monitor_primed: boolean;
+  monitor_overloads: number;
+  monitor_stream_errors: number;
   monitor_dropped_frames: number;
   monitor_underflow_frames: number;
 };

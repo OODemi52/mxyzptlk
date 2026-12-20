@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { setMixSyncRequired } from "@/services/latest-write";
 
 type CommandStatusStore = {
   message: string | null;
@@ -17,4 +18,11 @@ export function describeCommandError(error: unknown): string {
     return error.message;
   }
   return typeof error === "string" ? error : "The audio engine rejected the change.";
+}
+
+/** The write queue must finish before recovery reads the entire mix. Never
+ * await that recovery here, since this callback is part of the queue itself. */
+export function reportMixWriteFailure(label: string, error: unknown): void {
+  useCommandStatusStore.getState().show(`${label} · ${describeCommandError(error)}`);
+  setMixSyncRequired(true);
 }

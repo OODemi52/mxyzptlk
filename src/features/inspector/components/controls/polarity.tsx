@@ -5,12 +5,11 @@ export function Polarity({ index }: { index: number }) {
   const inverted = useEngineStore(
     (store) => store.state?.channels[index]?.polarity_inverted ?? false,
   );
-  const setChannelPolarityInverted = useEngineStore(
-    (store) => store.setChannelPolarityInverted,
-  );
+  const setChannelPolarityInverted = useEngineStore((store) => store.setChannelPolarityInverted);
 
   return (
     <LedButton
+      data-help="invert"
       isToggle
       isLit={inverted}
       led="blue"

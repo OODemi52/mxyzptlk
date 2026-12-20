@@ -7,6 +7,7 @@ import {
   setChannelColor as apiSetChannelColor,
   setChannelIcon as apiSetChannelIcon,
   setChannelName as apiSetChannelName,
+  setStripLabel as apiSetStripLabel,
   setChannelSource as apiSetChannelSource,
   setBusColor as apiSetBusColor,
   setBusIcon as apiSetBusIcon,
@@ -17,13 +18,13 @@ import {
   setBusName as apiSetBusName,
   setBusType as apiSetBusType,
   setBusToMaster as apiSetBusToMaster,
-  fetchRoutingSnapshot,
 } from "@/services/api/routing";
 import type { BusType, ChannelSource, SendTapPoint } from "../types";
-import type { StripColor, StripIcon } from "../types";
+import type { StripColor, StripIcon, StripLabel, StripTarget } from "../types";
 import { areWritesPaused, runWrite, writeLatest } from "@/services/latest-write";
 import {
   describeCommandError,
+  reportMixWriteFailure,
   useCommandStatusStore,
 } from "@/features/status/stores/command-status-store";
 
@@ -38,17 +39,10 @@ type RoutingStore = {
   setChannelName: (channelIndex: number, name: string) => void;
   setChannelColor: (channelIndex: number, color: StripColor) => void;
   setChannelIcon: (channelIndex: number, icon: StripIcon) => void;
+  setStripLabel: (target: StripTarget, changes: Partial<StripLabel>) => Promise<boolean>;
   setRouteToMaster: (channelIndex: number, toMaster: boolean) => void;
-  setSendEnabled: (
-    channelIndex: number,
-    busIndex: number,
-    enabled: boolean,
-  ) => void;
-  setSendTapPoint: (
-    channelIndex: number,
-    busIndex: number,
-    tapPoint: SendTapPoint,
-  ) => void;
+  setSendEnabled: (channelIndex: number, busIndex: number, enabled: boolean) => void;
+  setSendTapPoint: (channelIndex: number, busIndex: number, tapPoint: SendTapPoint) => void;
   setSendLevel: (channelIndex: number, busIndex: number, level: number) => void;
   setBusName: (busIndex: number, name: string) => void;
   setBusColor: (busIndex: number, color: StripColor) => void;
@@ -100,10 +94,7 @@ const updateLinkedRoute = (
   if (!isLinkedAtIndex(links, channelIndex)) {
     return next;
   }
-  const partner = getFixedPairPartner(
-    channelIndex,
-    snapshot.channel_routes.length,
-  );
+  const partner = getFixedPairPartner(channelIndex, snapshot.channel_routes.length);
   return partner === null ? next : updateRoute(next, partner, patch);
 };
 
@@ -149,21 +140,8 @@ const updateLinkedBus = (
   return partner === null ? next : updateBus(next, partner, patch);
 };
 
-async function restoreRouting(label: string, error: unknown): Promise<void> {
-  console.error(`${label} failed`, error);
-  useCommandStatusStore
-    .getState()
-    .show(`${label}: ${describeCommandError(error)}`);
-  try {
-    const snapshot = await fetchRoutingSnapshot();
-    useRoutingStore.getState().setSnapshot(snapshot);
-  } catch (refreshError) {
-    console.error("Could not refresh routing controls", refreshError);
-  }
-}
-
 function runRoutingWrite(label: string, write: () => Promise<void>): void {
-  runWrite(`routing:${label}`, write, (error) => restoreRouting(label, error));
+  runWrite(`routing:${label}`, write, (error) => reportMixWriteFailure(label, error));
 }
 
 export const useRoutingStore = create<RoutingStore>((setStore) => {
@@ -177,13 +155,10 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
     selectedChannelIndex: 0,
     sendsOnFaderActive: false,
     setSnapshot: (snapshot) => setStore({ snapshot }),
-    setSelectedChannelIndex: (selectedChannelIndex) =>
-      setStore({ selectedChannelIndex }),
+    setSelectedChannelIndex: (selectedChannelIndex) => setStore({ selectedChannelIndex }),
     setSendsOnFaderActive: (sendsOnFaderActive) => setStore({ sendsOnFaderActive }),
     setChannelSource: (channelIndex, source) => {
-      runRoutingWrite("Channel source", () =>
-        apiSetChannelSource(channelIndex, source),
-      );
+      runRoutingWrite("Channel source", () => apiSetChannelSource(channelIndex, source));
       set((store) =>
         store.snapshot
           ? {
@@ -196,7 +171,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       writeLatest(
         `routing:channel:${channelIndex}:name`,
         () => apiSetChannelName(channelIndex, name),
-        (error) => restoreRouting("Channel name", error),
+        (error) => reportMixWriteFailure("Channel name", error),
       );
       set((store) =>
         store.snapshot
@@ -209,9 +184,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       );
     },
     setChannelColor: (channelIndex, color) => {
-      runRoutingWrite("Channel color", () =>
-        apiSetChannelColor(channelIndex, color),
-      );
+      runRoutingWrite("Channel color", () => apiSetChannelColor(channelIndex, color));
       set((store) =>
         store.snapshot
           ? {
@@ -234,10 +207,41 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
           : {},
       );
     },
+    setStripLabel: (target, changes) => {
+      if (areWritesPaused()) {
+        useCommandStatusStore.getState().show("The mix is changing. Try editing this label again.");
+        return Promise.resolve(false);
+      }
+      // Save a dialog edit as one operation. Consecutive changes in Setup
+      // are serialized per strip and applied only after Rust accepts them.
+      return new Promise<boolean>((resolve) => {
+        runWrite(
+          `routing:${target.kind}:${target.index}:label`,
+          async () => {
+            await apiSetStripLabel(target, changes);
+            setStore(({ snapshot }) =>
+              snapshot
+                ? {
+                    snapshot:
+                      target.kind === "channel"
+                        ? updateChannelIdentity(snapshot, target.index, changes)
+                        : updateBus(snapshot, target.index, changes),
+                  }
+                : {},
+            );
+            resolve(true);
+          },
+          (error) => {
+            // Label edits publish only after success. Preserve the unsaved
+            // dialog draft on validation errors without refreshing the mix.
+            useCommandStatusStore.getState().show("Strip label · " + describeCommandError(error));
+            resolve(false);
+          },
+        );
+      });
+    },
     setRouteToMaster: (channelIndex, toMaster) => {
-      runRoutingWrite("Master routing", () =>
-        apiSetRouteToMaster(channelIndex, toMaster),
-      );
+      runRoutingWrite("Master routing", () => apiSetRouteToMaster(channelIndex, toMaster));
       set((store) =>
         store.snapshot
           ? {
@@ -249,9 +253,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       );
     },
     setSendEnabled: (channelIndex, busIndex, enabled) => {
-      runRoutingWrite("Send enable", () =>
-        apiSetSendEnabled(channelIndex, busIndex, enabled),
-      );
+      runRoutingWrite("Send enable", () => apiSetSendEnabled(channelIndex, busIndex, enabled));
       set((store) =>
         store.snapshot
           ? {
@@ -263,9 +265,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       );
     },
     setSendTapPoint: (channelIndex, busIndex, tapPoint) => {
-      runRoutingWrite("Send tap point", () =>
-        apiSetSendTapPoint(channelIndex, busIndex, tapPoint),
-      );
+      runRoutingWrite("Send tap point", () => apiSetSendTapPoint(channelIndex, busIndex, tapPoint));
       set((store) =>
         store.snapshot
           ? {
@@ -280,7 +280,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       writeLatest(
         `routing:channel:${channelIndex}:send:${busIndex}`,
         () => apiSetSendLevel(channelIndex, busIndex, level),
-        (error) => restoreRouting("Send level", error),
+        (error) => reportMixWriteFailure("Send level", error),
       );
       set((store) => {
         if (!store.snapshot) {
@@ -301,28 +301,22 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       writeLatest(
         `routing:bus:${busIndex}:name`,
         () => apiSetBusName(busIndex, name),
-        (error) => restoreRouting("Bus name", error),
+        (error) => reportMixWriteFailure("Bus name", error),
       );
       set((store) =>
-        store.snapshot
-          ? { snapshot: updateBus(store.snapshot, busIndex, { name }) }
-          : {},
+        store.snapshot ? { snapshot: updateBus(store.snapshot, busIndex, { name }) } : {},
       );
     },
     setBusColor: (busIndex, color) => {
       runRoutingWrite("Bus color", () => apiSetBusColor(busIndex, color));
       set((store) =>
-        store.snapshot
-          ? { snapshot: updateBus(store.snapshot, busIndex, { color }) }
-          : {},
+        store.snapshot ? { snapshot: updateBus(store.snapshot, busIndex, { color }) } : {},
       );
     },
     setBusIcon: (busIndex, icon) => {
       runRoutingWrite("Bus icon", () => apiSetBusIcon(busIndex, icon));
       set((store) =>
-        store.snapshot
-          ? { snapshot: updateBus(store.snapshot, busIndex, { icon }) }
-          : {},
+        store.snapshot ? { snapshot: updateBus(store.snapshot, busIndex, { icon }) } : {},
       );
     },
     setBusType: (busIndex, busType) => {
@@ -338,9 +332,7 @@ export const useRoutingStore = create<RoutingStore>((setStore) => {
       );
     },
     setBusToMaster: (busIndex, toMaster) => {
-      runRoutingWrite("Bus master routing", () =>
-        apiSetBusToMaster(busIndex, toMaster),
-      );
+      runRoutingWrite("Bus master routing", () => apiSetBusToMaster(busIndex, toMaster));
       set((store) =>
         store.snapshot
           ? {

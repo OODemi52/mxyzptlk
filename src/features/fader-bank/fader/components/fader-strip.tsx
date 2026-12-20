@@ -1,3 +1,8 @@
+import { menuRef } from "@/components/ui/actions/menu";
+import { stripMenu } from "@/features/actions/strip-menu";
+import { StripMenuButton } from "@/features/actions/strip-menu-button";
+import { StripMuteReason } from "@/features/mute-groups/components/strip-mute-reason";
+import type { SelectionTarget } from "@/features/selection/stores/selection-store";
 import { Card } from "@heroui/react";
 import type { ReactNode } from "react";
 
@@ -15,6 +20,7 @@ type FaderSelectionTone = {
 };
 
 type FaderStripProps = {
+  target: SelectionTarget;
   isDisabled: boolean;
   isSelected: boolean;
   onSelect: () => void;
@@ -30,6 +36,7 @@ type FaderStripProps = {
 };
 
 export function FaderStrip({
+  target,
   isDisabled,
   isSelected,
   onSelect,
@@ -46,12 +53,16 @@ export function FaderStrip({
   const selectStyle = isSelected
     ? {
         backgroundColor: selectionTone.fillColor,
+        color: "#101115",
         boxShadow: `0 0 12px ${selectionTone.glowColor}`,
       }
     : undefined;
 
   return (
     <Card
+      ref={menuRef(() => stripMenu(target))}
+      data-strip-kind={target.kind}
+      data-strip-index={"index" in target ? target.index : undefined}
       className={cn(
         "fader-strip relative grid h-full min-h-0 w-full min-w-0 max-w-20 grid-rows-[40px_auto_9rem_40px_56px_40px_minmax(0,1fr)_24px] justify-items-center gap-2 overflow-visible rounded-[18px] border-2 border-zinc-900 bg-linear-to-br from-zinc-900 to-zinc-950 px-1 py-3 shadow-none",
         className,
@@ -78,12 +89,15 @@ export function FaderStrip({
         {meter}
       </div>
       <div className="flex items-center self-stretch justify-center">{soloControl}</div>
-      <div className="flex items-center self-stretch justify-center">{label}</div>
-      <div className="flex items-center self-stretch justify-center">{muteControl}</div>
-      <div className="flex min-h-0 self-stretch items-stretch justify-center">
-        {faderControl}
+      <div className="flex items-center self-stretch justify-center">
+        <StripMenuButton target={target}>{label}</StripMenuButton>
       </div>
-      <div className="flex self-stretch items-end justify-center">{footer}</div>
+      <div className="flex items-center self-stretch justify-center">{muteControl}</div>
+      <div className="flex min-h-0 self-stretch items-stretch justify-center">{faderControl}</div>
+      <div className="strip-footer">
+        {footer}
+        {target.kind !== "master" && <StripMuteReason target={target} />}
+      </div>
     </Card>
   );
 }

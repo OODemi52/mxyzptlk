@@ -1,15 +1,28 @@
+import { NumericReadout } from "@/components/ui/knob/numeric-readout";
+import { menuRef } from "@/components/ui/actions/menu";
+import { sendMenu } from "@/features/actions/send-menu";
 import { LedButton } from "@/components/ui/button/led-button";
 import { SendGainSlider } from "@/features/fader-bank/fader/components/send-gain-slider";
 import { MasterMeter } from "@/features/master/components/master-meter";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { BANK_SIZE, BankKeys } from "@/features/console/components/bank-keys";
-import { getBusDisplayName, getChannelDisplayName } from "@/features/routing/strip-identity";
+import {
+  getBusDisplayName,
+  getChannelDisplayName,
+  getSendIdentity,
+} from "@/features/routing/strip-identity";
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
 import { getSendTapPointLabel } from "@/features/routing/tap-points";
-import { formatSendLevel } from "@/features/routing/send-level";
+import {
+  formatSendLevel,
+  SEND_MIN_DB,
+  sendLevelToDb,
+  sendDbToLevel,
+} from "@/features/routing/send-level";
 import { useSelectionStore } from "@/features/selection/stores/selection-store";
 import { useChannelSourceActive } from "@/features/routing/hooks/use-channel-source-active";
+import "../sends.css";
 
 function SendMeter({ index, isBus }: { index: number; isBus: boolean }) {
   const active = useChannelSourceActive(isBus ? null : index);
@@ -66,22 +79,32 @@ export function SendsPage() {
           const name = toBus
             ? getBusDisplayName(destination, index)
             : getChannelDisplayName(route, index);
+          const { slot, custom, title } = getSendIdentity(toBus ? "bus" : "channel", index, name);
           return (
-            <div key={index} className="send-strip" data-selected={selected === index}>
+            <div
+              key={index}
+              ref={menuRef(() => sendMenu(channel, bus))}
+              className="send-strip"
+              data-selected={selected === index}
+            >
               <button
                 type="button"
-                className="truncate"
+                className="send-destination"
+                data-slot-label={custom ? slot : undefined}
+                aria-label={title}
                 aria-pressed={selected === index}
-                title={name}
+                title={title}
                 onClick={() => select(index)}
               >
-                {name}
+                <span className="truncate">{custom ? name : slot}</span>
               </button>
               <div className="flex min-h-0 justify-center gap-1 py-1">
                 <SendMeter index={index} isBus={toBus} />
                 <SendGainSlider
+                  channel={channel}
+                  bus={bus}
                   showScale={false}
-                  ariaLabel={`${name} send level`}
+                  ariaLabel={`${title} send level`}
                   value={send.level}
                   maxGain={destination.max_send_gain}
                   isDisabled={!send.enabled}
@@ -91,15 +114,29 @@ export function SendsPage() {
                   }}
                 />
               </div>
-              <span title={formatSendLevel(send.level)}>
-                {formatSendLevel(send.level).replace(" dB", "")}
-              </span>
+              <NumericReadout
+                key={channel + ":" + bus}
+                control="send"
+                label={`Channel ${channel + 1} to bus ${bus + 1}`}
+                text={formatSendLevel(send.level).replace(" dB", "")}
+                disabled={destination.max_send_gain <= 0}
+                menu={() => sendMenu(channel, bus)}
+                entry={{
+                  value: sendLevelToDb(send.level),
+                  min: SEND_MIN_DB,
+                  max: sendLevelToDb(destination.max_send_gain),
+                  commit: (db) =>
+                    useRoutingStore
+                      .getState()
+                      .setSendLevel(channel, bus, sendDbToLevel(db, destination.max_send_gain)),
+                }}
+              />
               <LedButton
                 isToggle
                 size="sm"
                 led="red"
                 className="w-full px-0"
-                aria-label={`Mute send ${name}`}
+                aria-label={`Mute send ${title}`}
                 isLit={!send.enabled}
                 onPress={() =>
                   useRoutingStore.getState().setSendEnabled(channel, bus, !send.enabled)
@@ -107,7 +144,11 @@ export function SendsPage() {
               >
                 Mute
               </LedButton>
-              <button type="button" onClick={() => select(index)}>
+              <button
+                type="button"
+                aria-label={`Select ${title} · ${getSendTapPointLabel(send.tap_point)}`}
+                onClick={() => select(index)}
+              >
                 {getSendTapPointLabel(send.tap_point)}
               </button>
             </div>

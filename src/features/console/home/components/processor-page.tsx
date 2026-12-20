@@ -1,3 +1,6 @@
+import { stripTitle } from "@/features/actions/navigation";
+import { processorMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { NumericReadout } from "@/components/ui/knob/numeric-readout";
 import { ProcessorSwitch } from "@/components/ui/processor-switch";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
@@ -50,7 +53,10 @@ export function ProcessorPage({ gate = false }: { gate?: boolean }) {
     onThreshold: (n: number) => setThreshold(target.index, n),
   };
   return (
-    <div className="processor-view">
+    <div
+      className="processor-view"
+      ref={menuRef(() => processorMenu(target, gate ? "gate" : "dynamics"))}
+    >
       <div className="processor-head">
         <strong>{name}</strong>
         <ProcessorSwitch
@@ -59,7 +65,7 @@ export function ProcessorPage({ gate = false }: { gate?: boolean }) {
           onChange={(next) => setOn(target.index, next)}
         />
         <span>Detector</span>
-        <div className="detector-mode" role="group" aria-label="Detector mode">
+        <div className="detector-mode" data-help="detector" role="group" aria-label="Detector mode">
           {(["Peak", "Rms"] as const).map((choice) => (
             <button
               key={choice}
@@ -97,7 +103,9 @@ export function ProcessorPage({ gate = false }: { gate?: boolean }) {
           Threshold{" "}
           <NumericReadout
             key={target.kind + target.index + name}
+            control={gate ? "gateThreshold" : "compThreshold"}
             label="Threshold"
+            detail={stripTitle(target)}
             text={threshold.toFixed(1) + " dB"}
             disabled={false}
             entry={{

@@ -11,43 +11,32 @@ export function usePeakHold(
   { holdMs = 500, decayStepsPerSecond = 12 }: PeakHoldOptions = {},
 ) {
   const [heldIndex, setHeldIndex] = useState(peakIndex);
-  const holdUntilRef = useRef(0);
-  const peakRef = useRef(peakIndex);
+  const meter = useRef({ peak: peakIndex, held: peakIndex, holdUntil: 0 });
 
   useEffect(() => {
-    peakRef.current = peakIndex;
-    setHeldIndex((prev) => {
-      if (peakIndex > prev) {
-        holdUntilRef.current = performance.now() + holdMs;
-        return peakIndex;
-      }
-      return prev;
-    });
+    const state = meter.current;
+    state.peak = peakIndex;
+    if (peakIndex >= state.held) state.holdUntil = performance.now() + holdMs;
+    if (peakIndex > state.held) {
+      state.held = peakIndex;
+      setHeldIndex(peakIndex);
+    }
   }, [peakIndex, holdMs]);
 
   useEffect(() => {
-    if (!Number.isFinite(decayStepsPerSecond) || decayStepsPerSecond <= 0) {
-      return undefined;
-    }
-
-    const stepMs = 1000 / decayStepsPerSecond;
-    return subscribeTicker(stepMs, () => {
+    if (!Number.isFinite(decayStepsPerSecond) || decayStepsPerSecond <= 0) return;
+    return subscribeTicker(1000 / decayStepsPerSecond, () => {
+      const state = meter.current;
       const now = performance.now();
-      const currentPeak = peakRef.current;
-      setHeldIndex((prev) => {
-        if (prev <= currentPeak) {
-          // Renew while the peak is sustained, not only when it first rises.
-          holdUntilRef.current = now + holdMs;
-          return currentPeak;
-        }
-        if (now < holdUntilRef.current) {
-          return prev;
-        }
-        const next = prev - 1;
-        return next < currentPeak ? currentPeak : next;
-      });
+      if (state.held <= state.peak) {
+        // Renew the hold during sustained tones without scheduling a render.
+        state.holdUntil = now + holdMs;
+      } else if (now >= state.holdUntil) {
+        state.held -= 1;
+        setHeldIndex(state.held);
+      }
     });
   }, [decayStepsPerSecond, holdMs]);
 
-  return heldIndex;
+  return Math.max(heldIndex, peakIndex);
 }

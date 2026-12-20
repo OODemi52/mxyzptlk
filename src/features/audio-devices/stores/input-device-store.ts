@@ -6,15 +6,10 @@ import {
   listInputDevices as apiListInputDevices,
   setInputDevice as apiSetInputDevice,
 } from "@/services/api/devices";
-import { fetchEngineState } from "@/services/api/engine";
-import { fetchRoutingSnapshot } from "@/services/api/routing";
-import { useEngineStore } from "@/features/engine/stores/engine-store";
-import { useRoutingStore } from "@/features/routing/stores/routing-store";
-import type {
-  AudioIoStateSnapshot,
-  InputDeviceInfo,
-} from "../../engine/types";
+import type { AudioIoStateSnapshot, InputDeviceInfo } from "../../engine/types";
 import { appQueryClient } from "@/provider";
+import { acceptAudioSnapshot } from "./diagnostics-store";
+import { reviewDevice } from "../review-device";
 
 type InputDeviceStore = {
   devices: InputDeviceInfo[];
@@ -25,25 +20,12 @@ type InputDeviceStore = {
   resamplingActive: boolean;
   isChanging: boolean;
   error: string | null;
-  applySnapshot: (
-    devices: InputDeviceInfo[],
-    audioState: AudioIoStateSnapshot,
-  ) => void;
+  applySnapshot: (devices: InputDeviceInfo[], audioState: AudioIoStateSnapshot) => void;
   applyAudioState: (audioState: AudioIoStateSnapshot) => void;
   refreshDevices: () => Promise<void>;
   selectDevice: (id: string) => Promise<void>;
   clearDevice: () => Promise<void>;
 };
-
-async function syncMixerStateFromBackend() {
-  const [engineState, routingSnapshot] = await Promise.all([
-    fetchEngineState(),
-    fetchRoutingSnapshot(),
-  ]);
-
-  useEngineStore.getState().setState(engineState);
-  useRoutingStore.getState().setSnapshot(routingSnapshot);
-}
 
 export const useInputDeviceStore = create<InputDeviceStore>((set) => ({
   devices: [],
@@ -57,9 +39,7 @@ export const useInputDeviceStore = create<InputDeviceStore>((set) => ({
   applySnapshot: (devices, audioState) => {
     const selectedId = audioState.selected_input_device_id;
     const match =
-      selectedId === null
-        ? null
-        : (devices.find((device) => device.id === selectedId) ?? null);
+      selectedId === null ? null : (devices.find((device) => device.id === selectedId) ?? null);
     set({
       devices,
       selectedDeviceId: selectedId,
@@ -75,12 +55,8 @@ export const useInputDeviceStore = create<InputDeviceStore>((set) => ({
       const selectionUnchanged = selectedId === store.selectedDeviceId;
       return {
         selectedDeviceId: selectedId,
-        selectedDeviceName: selectionUnchanged
-          ? store.selectedDeviceName
-          : null,
-        selectedDeviceAvailable: selectionUnchanged
-          ? store.selectedDeviceAvailable
-          : true,
+        selectedDeviceName: selectionUnchanged ? store.selectedDeviceName : null,
+        selectedDeviceAvailable: selectionUnchanged ? store.selectedDeviceAvailable : true,
         sampleRate: audioState.input_sample_rate,
         resamplingActive: audioState.input_resampling_active,
       };
@@ -88,29 +64,38 @@ export const useInputDeviceStore = create<InputDeviceStore>((set) => ({
   },
   refreshDevices: async () => {
     try {
-      const [devices, audioState] = await Promise.all([
-        apiListInputDevices(),
-        fetchAudioIoState(),
-      ]);
-      useInputDeviceStore.getState().applySnapshot(devices, audioState);
+      const [devices, audioState] = await Promise.all([apiListInputDevices(), fetchAudioIoState()]);
+      // Device enumeration may finish after a more recent status request.
+      const latest = acceptAudioSnapshot(audioState);
+      const store = useInputDeviceStore.getState();
+      if (latest !== audioState) {
+        store.applyAudioState(latest);
+        return;
+      }
+      store.applySnapshot(devices, latest);
+      appQueryClient.setQueryData(["audio-io-state"], latest);
     } catch (error) {
       console.error(error);
     }
   },
   selectDevice: async (id) => {
+    const before = useInputDeviceStore.getState();
+    if (before.isChanging) return;
     set({ isChanging: true, error: null });
     try {
+      if (!(await reviewDevice("input", id, before))) return;
       await apiSetInputDevice(id);
-      await syncMixerStateFromBackend();
-      await useInputDeviceStore.getState().refreshDevices();
     } catch (error) {
       console.error(error);
       set({ error: error instanceof Error ? error.message : String(error) });
     } finally {
+      // Only the device state changes. A separate mix read can replay old edits.
+      await useInputDeviceStore.getState().refreshDevices();
       set({ isChanging: false });
     }
   },
   clearDevice: async () => {
+    if (useInputDeviceStore.getState().isChanging) return;
     set({ isChanging: true, error: null });
     try {
       await apiClearInputDevice();

@@ -2,7 +2,7 @@ import { InputGainKnob } from "@/components/ui/knob/knob";
 import { useEffectSlot } from "../hooks/use-effect-slot";
 
 const percent = (n: number) => Math.round(100 * n) + "%";
-const milliseconds = (n: number) => n + " ms";
+const milliseconds = (n: number) => Number(n.toFixed(2)) + " ms";
 
 export function EffectControls() {
   const { settings: p, kind, update } = useEffectSlot();
@@ -13,6 +13,7 @@ export function EffectControls() {
         {"decay_seconds" in p ? (
           <>
             <InputGainKnob
+              control="decay"
               label="Decay"
               min={0.2}
               max={8}
@@ -22,6 +23,7 @@ export function EffectControls() {
               onChange={(decay_seconds) => update({ decay_seconds })}
             />
             <InputGainKnob
+              control="damping"
               label="Damping"
               min={0}
               max={1}
@@ -36,6 +38,7 @@ export function EffectControls() {
             {"time_ms" in p ? (
               <>
                 <InputGainKnob
+                  control="time"
                   label="Time"
                   min={50}
                   max={1000}
@@ -45,6 +48,7 @@ export function EffectControls() {
                   onChange={(time_ms) => update({ time_ms })}
                 />
                 <InputGainKnob
+                  control="feedback"
                   label="Feedback"
                   min={0}
                   max={0.65}
@@ -57,6 +61,7 @@ export function EffectControls() {
             ) : (
               <>
                 <InputGainKnob
+                  control="rate"
                   label="Rate"
                   min={0.1}
                   max={3}
@@ -66,6 +71,7 @@ export function EffectControls() {
                   onChange={(rate_hz) => update({ rate_hz })}
                 />
                 <InputGainKnob
+                  control="depth"
                   label="Depth"
                   min={0.5}
                   max={6}
@@ -77,6 +83,7 @@ export function EffectControls() {
               </>
             )}
             <InputGainKnob
+              control={kind === "delay" ? "delayWidth" : "chorusWidth"}
               label="Width"
               min={0}
               max={1}
@@ -88,6 +95,7 @@ export function EffectControls() {
           </>
         )}
         <InputGainKnob
+          control={`${kind}Return`}
           label="Return"
           min={-60}
           max={6}

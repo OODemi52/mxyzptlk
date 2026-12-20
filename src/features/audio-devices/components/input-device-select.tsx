@@ -1,4 +1,5 @@
 import { AppSelect } from "@/components/ui/app-select";
+import { reviewChange } from "@/components/ui/actions/menu";
 import { Button } from "@heroui/react";
 import { useInputDeviceStore } from "@/features/audio-devices/stores/input-device-store";
 
@@ -17,7 +18,7 @@ export function InputDeviceSelect() {
 
   return (
     <div className="rounded-lg bg-white/4 px-3 py-2 text-sm text-ink">
-      <div className="flex items-center gap-2">
+      <div className="device-assignment flex items-center gap-2">
         <span className="text-[0.65rem] uppercase tracking-[0.09em] text-ink-muted">
           Audio Source
         </span>
@@ -26,15 +27,13 @@ export function InputDeviceSelect() {
           value={selectedDeviceAvailable ? selectedDeviceId : null}
           options={devices.map((device) => ({
             id: device.id,
-            label: device.name,
+            label: device.name + (device.is_default ? " · Default" : ""),
             textValue: device.name,
           }))}
           isDisabled={!hasDevices || isChanging}
           placeholder={
             isDisconnected
-              ? selectedDeviceName
-                ? `Disconnected (${selectedDeviceName})`
-                : "Disconnected"
+              ? (selectedDeviceName ?? (hasDevices ? "Choose another device" : "No devices"))
               : hasDevices
                 ? "Select device"
                 : "No devices"
@@ -51,14 +50,16 @@ export function InputDeviceSelect() {
           size="sm"
           variant="outline"
           isDisabled={selectedDeviceId === null || isChanging}
-          onPress={() => {
-            if (
-              window.confirm(
-                "Disarm mixer input? Incoming audio will stop until an input device is selected again.",
-              )
-            ) {
+          onPress={async () => {
+            const approved = await reviewChange({
+              title: "Disarm mixer input?",
+              detail: selectedDeviceName ?? undefined,
+              message: "Incoming audio will stop until you select an input device again.",
+              accept: "Disarm input",
+            });
+            const current = useInputDeviceStore.getState();
+            if (approved && !current.isChanging && current.selectedDeviceId === selectedDeviceId)
               void clearDevice();
-            }
           }}
         >
           Disarm

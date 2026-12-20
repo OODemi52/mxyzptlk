@@ -12,13 +12,14 @@ export function ChannelInputGainControl({
   index: number;
   isDisabled: boolean;
 }) {
-  const inputGainDb = useEngineStore(
-    (store) => store.state?.channels[index]?.input_gain_db ?? 0,
-  );
+  const inputGainDb = useEngineStore((store) => store.state?.channels[index]?.input_gain_db ?? 0);
   const setChannelInputGain = useEngineStore((store) => store.setChannelInputGain);
 
   return (
     <InputGainKnob
+      control="trim"
+      detail={`Channel ${index + 1}`}
+      label="Trim"
       value={inputGainDb}
       max={Math.max(24, inputGainDb)}
       isDisabled={isDisabled}
@@ -77,6 +78,11 @@ export function ChannelMuteButton({
   return (
     <FaderActionButton
       label="Mute"
+      send={
+        active && mode === "bus-target" && targetBusIndex !== null
+          ? { channel: index, bus: targetBusIndex }
+          : undefined
+      }
       isActive={buttonActive}
       className={className}
       inactiveClassName={inactiveClassName}

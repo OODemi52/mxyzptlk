@@ -12,11 +12,28 @@ function simulateMixer(active) {
     pan: 0,
     muted: false,
     solo: false,
+    polarity_inverted: false,
+    expander_enabled: false,
+    expander_detector_mode: "Peak",
+    expander_ratio: 2,
+    expander_attack_ms: 5,
+    expander_hold_ms: 40,
+    expander_release_ms: 160,
+    expander_range_db: 40,
+    expander_sidechain_hpf_hz: 80,
     expander_threshold_db: -40,
+    compressor_enabled: false,
+    compressor_detector_mode: "Peak",
+    compressor_ratio: 4,
+    compressor_attack_ms: 10,
+    compressor_release_ms: 120,
+    compressor_knee_db: 0,
+    compressor_makeup_db: 0,
+    compressor_sidechain_hpf_hz: 80,
     compressor_threshold_db: -22,
     eq_bands: list(6, (i) => ({
       enabled: false,
-      band_type: "Peak",
+      band_type: ["HighPass", "LowShelf", "Peak", "Peak", "HighShelf", "LowPass"][i],
       frequency_hz: [50, 120, 800, 2400, 8000, 16000][i],
       gain_db: 0,
       q: 1,
@@ -28,6 +45,8 @@ function simulateMixer(active) {
     channels: list(32, strip),
     buses: list(16, strip),
     master_gain_db: 0,
+    master_muted: false,
+    monitor_muted: false,
     master_limiter_threshold_db: -1,
     monitor_gain_db: -14,
     solo_mode: "pfl",
@@ -53,7 +72,7 @@ function simulateMixer(active) {
         color: "Cyan",
         icon: "Waveform",
         bus_type: "Mix",
-        max_send_gain: 2,
+        max_send_gain: 1,
       })),
     },
     get_linking_snapshot: { channels: Array(32).fill(false), buses: Array(16).fill(false) },
@@ -67,6 +86,46 @@ function simulateMixer(active) {
     },
     get_audio_io_state: {
       engine_sample_rate: 48000,
+      snapshot_sequence: 0,
+      selected_input_device_id: "1",
+      selected_output_device_id: "2",
+      selected_monitor_device_id: null,
+      output_sample_rate: 48000,
+      output_channels: 2,
+      monitor_channels: null,
+      monitor_sample_rate: null,
+      input_error: null,
+      output_error: null,
+      monitor_error: null,
+      input_retry_attempt: 0,
+      output_retry_attempt: 0,
+      monitor_retry_attempt: 0,
+      input_generation: 1,
+      output_generation: 1,
+      monitor_generation: 0,
+      input_last_recovered_at_epoch_ms: null,
+      output_last_recovered_at_epoch_ms: null,
+      monitor_last_recovered_at_epoch_ms: null,
+      input_resampling_active: false,
+      output_resampling_active: false,
+      monitor_resampling_active: false,
+      input_dropped_frames: 0,
+      input_buffered_frames: 512,
+      input_target_frames: 512,
+      input_primed: true,
+      input_overloads: 0,
+      output_overloads: 0,
+      monitor_overloads: 0,
+      input_underruns: 0,
+      input_partial_samples: 0,
+      input_stream_errors: 0,
+      output_stream_errors: 0,
+      monitor_stream_errors: 0,
+      monitor_underflow_frames: 0,
+      monitor_dropped_frames: 0,
+      monitor_buffered_frames: 0,
+      monitor_target_frames: 0,
+      monitor_primed: false,
       input_sample_rate: 48000,
       input_channels: active,
       input_status: "running",
@@ -103,6 +162,7 @@ function simulateMixer(active) {
           rta: { target: { kind: "none", index: 0 }, bins: [] },
         };
       }
+      if (cmd === "get_audio_io_state") state.get_audio_io_state.snapshot_sequence++;
       if (cmd === "set_channel_gain_db") {
         window.writes.push([performance.now(), args.gainDb]);
         engine.channels[args.channelIndex].gain_db = args.gainDb;
@@ -179,7 +239,8 @@ async function main() {
 }
 exports.simulateMixer = simulateMixer;
 
-if (require.main === module) main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });

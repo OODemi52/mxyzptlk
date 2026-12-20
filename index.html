@@ -1,13 +1,58 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
     <head>
         <meta charset="UTF-8" />
+        <meta name="color-scheme" content="dark" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Mxyzptlk</title>
+        <style>
+            html { background: #17181c; color: #f4f4f5; }
+            #mixer-start {
+                display: grid;
+                min-height: 100vh;
+                place-content: center;
+                font: 500 15px/1.5 -apple-system, sans-serif;
+                text-align: center;
+            }
+            #mixer-start p { color: #c2c8d1; margin: 10px 16px 22px; }
+            #mixer-start button {
+                cursor: pointer;
+                padding: 8px 14px;
+                border: 1px solid #ffc061;
+                background: #32291e;
+                color: #ffc061;
+                border-radius: 6px;
+                font: inherit;
+            }
+        </style>
     </head>
 
     <body>
-        <div id="root"></div>
+        <div id="root">
+            <section id="mixer-start" aria-live="polite">
+                <strong>Opening Mxyzptlk…</strong>
+                <div hidden>
+                    <p>The controls haven’t loaded yet. Audio may still be running.</p>
+                    <button type="button">Reload interface</button>
+                </div>
+            </section>
+        </div>
+        <script>
+            // Stays available even if a stale dependency fails before React starts.
+            // An operator decides when to reload. Never loop or restart native audio.
+            (function () {
+                function offerReload() {
+                    var section = document.getElementById("mixer-start");
+                    if (section) {
+                        section.querySelector("div").hidden = false;
+                        section.querySelector("button").onclick = function () { location.reload(); };
+                    }
+                    window.removeEventListener("error", offerReload, true);
+                }
+                window.addEventListener("error", offerReload, true);
+                setTimeout(offerReload, 7000);
+            })();
+        </script>
         <script type="module" src="/src/main.tsx"></script>
     </body>
 </html>

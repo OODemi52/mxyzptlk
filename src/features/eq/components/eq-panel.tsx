@@ -1,3 +1,5 @@
+import { eqBandMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { useEffect, useRef, type PointerEvent } from "react";
 import type { EqTarget } from "../types";
 import { useEqUiStore } from "../stores/eq-ui-store";
@@ -82,6 +84,8 @@ function Handle({
     <button
       type="button"
       className="eq-point"
+      ref={menuRef(() => eqBandMenu(target, index))}
+      data-gesture=""
       aria-pressed={selected}
       aria-label={
         name +

@@ -70,25 +70,17 @@ import {
   setBusExpanderDetectorMode as apiSetBusExpanderDetectorMode,
   setBusExpanderSidechainHpfHz as apiSetBusExpanderSidechainHpfHz,
 } from "@/services/api/dynamics";
-import type {
-  BusSnapshot,
-  ChannelSnapshot,
-  EngineStateSnapshot,
-  SoloMode,
-} from "../types";
+import type { BusSnapshot, ChannelSnapshot, EngineStateSnapshot, SoloMode } from "../types";
 import type { SignalSnapshot } from "@/features/meter/types/meter";
 import { getFixedPairPartner, isLinkedAtIndex } from "@/features/linking/pairs";
 import { useLinkingStore } from "@/features/linking/stores/linking-store";
-import { fetchEngineState } from "@/services/api/engine";
-import { areWritesPaused, runWrite, writeLatest } from "@/services/latest-write";
-import {
-  describeCommandError,
-  useCommandStatusStore,
-} from "@/features/status/stores/command-status-store";
+import { areWritesPaused, needsMixSync, runWrite, writeLatest } from "@/services/latest-write";
+import { reportMixWriteFailure } from "@/features/status/stores/command-status-store";
 
 type EngineStore = {
   state: EngineStateSnapshot | null;
   signal: SignalSnapshot | null;
+  signalStale: boolean;
   setState: (state: EngineStateSnapshot) => void;
   setSignal: (snapshot: SignalSnapshot) => void;
   setChannelGain: (index: number, gainDb: number) => void;
@@ -98,26 +90,14 @@ type EngineStore = {
   setChannelMute: (index: number, muted: boolean) => void;
   setChannelPan: (index: number, pan: number) => void;
   setChannelPolarityInverted: (index: number, inverted: boolean) => void;
-  setChannelEqBandEnabled: (
-    index: number,
-    bandIndex: number,
-    enabled: boolean,
-  ) => void;
+  setChannelEqBandEnabled: (index: number, bandIndex: number, enabled: boolean) => void;
   setChannelEqBandType: (
     index: number,
     bandIndex: number,
     bandType: ChannelSnapshot["eq_bands"][number]["band_type"],
   ) => void;
-  setChannelEqBandFrequencyHz: (
-    index: number,
-    bandIndex: number,
-    frequencyHz: number,
-  ) => void;
-  setChannelEqBandGainDb: (
-    index: number,
-    bandIndex: number,
-    gainDb: number,
-  ) => void;
+  setChannelEqBandFrequencyHz: (index: number, bandIndex: number, frequencyHz: number) => void;
+  setChannelEqBandGainDb: (index: number, bandIndex: number, gainDb: number) => void;
   setChannelEqBandQ: (index: number, bandIndex: number, q: number) => void;
   setChannelCompressorEnabled: (index: number, enabled: boolean) => void;
   setChannelCompressorThresholdDb: (index: number, thresholdDb: number) => void;
@@ -130,10 +110,7 @@ type EngineStore = {
     mode: ChannelSnapshot["compressor_detector_mode"],
   ) => void;
   setChannelCompressorKneeDb: (index: number, kneeDb: number) => void;
-  setChannelCompressorSidechainHpfHz: (
-    index: number,
-    frequencyHz: number,
-  ) => void;
+  setChannelCompressorSidechainHpfHz: (index: number, frequencyHz: number) => void;
   setChannelExpanderEnabled: (index: number, enabled: boolean) => void;
   setChannelExpanderThresholdDb: (index: number, thresholdDb: number) => void;
   setChannelExpanderRatio: (index: number, ratio: number) => void;
@@ -145,10 +122,7 @@ type EngineStore = {
     index: number,
     mode: ChannelSnapshot["expander_detector_mode"],
   ) => void;
-  setChannelExpanderSidechainHpfHz: (
-    index: number,
-    frequencyHz: number,
-  ) => void;
+  setChannelExpanderSidechainHpfHz: (index: number, frequencyHz: number) => void;
   setMasterGain: (gainDb: number) => void;
   setMasterMute: (muted: boolean) => void;
   setMasterLimiterThresholdDb: (thresholdDb: number) => void;
@@ -179,31 +153,16 @@ type EngineStore = {
   setBusExpanderHoldMs: (index: number, holdMs: number) => void;
   setBusExpanderReleaseMs: (index: number, releaseMs: number) => void;
   setBusExpanderRangeDb: (index: number, rangeDb: number) => void;
-  setBusExpanderDetectorMode: (
-    index: number,
-    mode: BusSnapshot["expander_detector_mode"],
-  ) => void;
+  setBusExpanderDetectorMode: (index: number, mode: BusSnapshot["expander_detector_mode"]) => void;
   setBusExpanderSidechainHpfHz: (index: number, frequencyHz: number) => void;
-  setBusEqBandEnabled: (
-    index: number,
-    bandIndex: number,
-    enabled: boolean,
-  ) => void;
+  setBusEqBandEnabled: (index: number, bandIndex: number, enabled: boolean) => void;
   setBusEqBandType: (
     index: number,
     bandIndex: number,
     bandType: BusSnapshot["eq_bands"][number]["band_type"],
   ) => void;
-  setBusEqBandFrequencyHz: (
-    index: number,
-    bandIndex: number,
-    frequencyHz: number,
-  ) => void;
-  setBusEqBandGainDb: (
-    index: number,
-    bandIndex: number,
-    gainDb: number,
-  ) => void;
+  setBusEqBandFrequencyHz: (index: number, bandIndex: number, frequencyHz: number) => void;
+  setBusEqBandGainDb: (index: number, bandIndex: number, gainDb: number) => void;
   setBusEqBandQ: (index: number, bandIndex: number, q: number) => void;
 };
 
@@ -237,11 +196,7 @@ const updateChannelEqBand = (
   return { ...state, channels };
 };
 
-const updateBus = (
-  state: EngineStateSnapshot,
-  index: number,
-  patch: Partial<BusSnapshot>,
-) => {
+const updateBus = (state: EngineStateSnapshot, index: number, patch: Partial<BusSnapshot>) => {
   const buses = [...state.buses];
   buses[index] = { ...buses[index], ...patch };
   return { ...state, buses };
@@ -301,46 +256,50 @@ const clearAllSolos = (state: EngineStateSnapshot): EngineStateSnapshot => ({
   buses: state.buses.map((bus) => ({ ...bus, solo: false })),
 });
 
-async function restoreEngineState(label: string, error: unknown): Promise<void> {
-  console.error(`${label} failed`, error);
-  useCommandStatusStore
-    .getState()
-    .show(`${label}: ${describeCommandError(error)}`);
-  try {
-    const state = await fetchEngineState();
-    useEngineStore.getState().setState(state);
-  } catch (refreshError) {
-    console.error("Could not refresh mixer controls", refreshError);
-  }
-}
-
-function queueEngineWrite(
-  key: string,
-  label: string,
-  write: () => Promise<void>,
-): void {
-  writeLatest(`engine:${key}`, write, (error) =>
-    restoreEngineState(label, error),
-  );
+function queueEngineWrite(key: string, label: string, write: () => Promise<void>): void {
+  writeLatest(`engine:${key}`, write, (error) => reportMixWriteFailure(label, error));
 }
 
 function runEngineWrite(label: string, write: () => Promise<void>): void {
-  runWrite(`engine:${label}`, write, (error) => restoreEngineState(label, error));
+  runWrite(`engine:${label}`, write, (error) => reportMixWriteFailure(label, error));
 }
 
 export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
   // A recall owns the visible mixer as well as its command barrier. Ignore
   // gestures during that short window, but always allow authoritative reads.
-  const set = (
-    update: Partial<EngineStore> | ((store: EngineStore) => Partial<EngineStore>),
-  ) => {
+  const set = (update: Partial<EngineStore> | ((store: EngineStore) => Partial<EngineStore>)) => {
     if (!areWritesPaused()) setStore(update);
+  };
+  const setMute = (
+    label: string,
+    requested: boolean,
+    send: (muted: boolean) => Promise<void>,
+    patch: (state: EngineStateSnapshot, muted: boolean, stale: boolean) => EngineStateSnapshot,
+  ) => {
+    // Never unmute based on a stale switch. Wait for confirmation before
+    // displaying the mute and don't infer a partner from stale links.
+    const stale = needsMixSync();
+    const muted = stale || requested;
+    const update = ({ state }: EngineStore) => (state ? { state: patch(state, muted, stale) } : {});
+    runWrite(
+      `engine:${label}`,
+      async () => {
+        // A previous queued action can fail after this gesture was entered.
+        if (!muted && needsMixSync()) return;
+        await send(muted);
+        if (stale) setStore(update);
+      },
+      (error) => reportMixWriteFailure(label, error),
+      { muteWhenStale: true },
+    );
+    if (!stale) set(update);
   };
   return {
     state: null,
     signal: null,
+    signalStale: false,
     setState: (state) => setStore({ state }),
-    setSignal: (signal) => setStore({ signal }),
+    setSignal: (signal) => setStore({ signal, signalStale: false }),
     setChannelGain: (index, gainDb) => {
       queueEngineWrite(`channel:${index}:gain`, "Channel fader", () =>
         apiSetChannelGainDb(index, gainDb),
@@ -368,9 +327,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
     setChannelSolo: (index, solo) => {
       runEngineWrite("Channel solo", () => apiSetChannelSolo(index, solo));
       set((store) =>
-        store.state
-          ? { state: updateLinkedChannel(store.state, index, { solo }) }
-          : {},
+        store.state ? { state: updateLinkedChannel(store.state, index, { solo }) } : {},
       );
     },
     clearSolos: () => {
@@ -378,25 +335,20 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       set((store) => (store.state ? { state: clearAllSolos(store.state) } : {}));
     },
     setChannelMute: (index, muted) => {
-      runEngineWrite("Channel mute", () => apiSetChannelMute(index, muted));
-      set((store) =>
-        store.state
-          ? { state: updateLinkedChannel(store.state, index, { muted }) }
-          : {},
+      setMute(
+        "Channel mute",
+        muted,
+        (value) => apiSetChannelMute(index, value),
+        (state, value, stale) =>
+          (stale ? updateChannel : updateLinkedChannel)(state, index, { muted: value }),
       );
     },
     setChannelPan: (index, pan) => {
-      queueEngineWrite(`channel:${index}:pan`, "Channel pan", () =>
-        apiSetChannelPan(index, pan),
-      );
-      set((store) =>
-        store.state ? { state: updateChannel(store.state, index, { pan }) } : {},
-      );
+      queueEngineWrite(`channel:${index}:pan`, "Channel pan", () => apiSetChannelPan(index, pan));
+      set((store) => (store.state ? { state: updateChannel(store.state, index, { pan }) } : {}));
     },
     setChannelPolarityInverted: (index, inverted) => {
-      runEngineWrite("Channel polarity", () =>
-        apiSetChannelPolarityInverted(index, inverted),
-      );
+      runEngineWrite("Channel polarity", () => apiSetChannelPolarityInverted(index, inverted));
       set((store) =>
         store.state
           ? {
@@ -408,9 +360,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelEqBandEnabled: (index, bandIndex, enabled) => {
-      runEngineWrite("EQ enable", () =>
-        apiSetChannelEqBandEnabled(index, bandIndex, enabled),
-      );
+      runEngineWrite("EQ enable", () => apiSetChannelEqBandEnabled(index, bandIndex, enabled));
       set((store) =>
         store.state
           ? {
@@ -422,9 +372,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelEqBandType: (index, bandIndex, bandType) => {
-      runEngineWrite("EQ band type", () =>
-        apiSetChannelEqBandType(index, bandIndex, bandType),
-      );
+      runEngineWrite("EQ band type", () => apiSetChannelEqBandType(index, bandIndex, bandType));
       set((store) =>
         store.state
           ? {
@@ -436,10 +384,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelEqBandFrequencyHz: (index, bandIndex, frequencyHz) => {
-      queueEngineWrite(
-        `channel:${index}:eq:${bandIndex}:frequency`,
-        "EQ frequency",
-        () => apiSetChannelEqBandFrequencyHz(index, bandIndex, frequencyHz),
+      queueEngineWrite(`channel:${index}:eq:${bandIndex}:frequency`, "EQ frequency", () =>
+        apiSetChannelEqBandFrequencyHz(index, bandIndex, frequencyHz),
       );
       set((store) =>
         store.state
@@ -452,10 +398,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelEqBandGainDb: (index, bandIndex, gainDb) => {
-      queueEngineWrite(
-        `channel:${index}:eq:${bandIndex}:gain`,
-        "EQ gain",
-        () => apiSetChannelEqBandGainDb(index, bandIndex, gainDb),
+      queueEngineWrite(`channel:${index}:eq:${bandIndex}:gain`, "EQ gain", () =>
+        apiSetChannelEqBandGainDb(index, bandIndex, gainDb),
       );
       set((store) =>
         store.state
@@ -480,9 +424,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelCompressorEnabled: (index, enabled) => {
-      runEngineWrite("Compressor enable", () =>
-        apiSetChannelCompressorEnabled(index, enabled),
-      );
+      runEngineWrite("Compressor enable", () => apiSetChannelCompressorEnabled(index, enabled));
       set((store) =>
         store.state
           ? {
@@ -564,9 +506,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelCompressorDetectorMode: (index, mode) => {
-      runEngineWrite("Compressor detector", () =>
-        apiSetChannelCompressorDetectorMode(index, mode),
-      );
+      runEngineWrite("Compressor detector", () => apiSetChannelCompressorDetectorMode(index, mode));
       set((store) =>
         store.state
           ? {
@@ -592,10 +532,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelCompressorSidechainHpfHz: (index, frequencyHz) => {
-      queueEngineWrite(
-        `channel:${index}:compressor:sidechain`,
-        "Compressor sidechain filter",
-        () => apiSetChannelCompressorSidechainHpfHz(index, frequencyHz),
+      queueEngineWrite(`channel:${index}:compressor:sidechain`, "Compressor sidechain filter", () =>
+        apiSetChannelCompressorSidechainHpfHz(index, frequencyHz),
       );
       set((store) =>
         store.state
@@ -608,9 +546,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelExpanderEnabled: (index, enabled) => {
-      runEngineWrite("Gate enable", () =>
-        apiSetChannelExpanderEnabled(index, enabled),
-      );
+      runEngineWrite("Gate enable", () => apiSetChannelExpanderEnabled(index, enabled));
       set((store) =>
         store.state
           ? {
@@ -706,9 +642,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelExpanderDetectorMode: (index, mode) => {
-      runEngineWrite("Gate detector", () =>
-        apiSetChannelExpanderDetectorMode(index, mode),
-      );
+      runEngineWrite("Gate detector", () => apiSetChannelExpanderDetectorMode(index, mode));
       set((store) =>
         store.state
           ? {
@@ -720,10 +654,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setChannelExpanderSidechainHpfHz: (index, frequencyHz) => {
-      queueEngineWrite(
-        `channel:${index}:expander:sidechain`,
-        "Gate sidechain filter",
-        () => apiSetChannelExpanderSidechainHpfHz(index, frequencyHz),
+      queueEngineWrite(`channel:${index}:expander:sidechain`, "Gate sidechain filter", () =>
+        apiSetChannelExpanderSidechainHpfHz(index, frequencyHz),
       );
       set((store) =>
         store.state
@@ -736,18 +668,14 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setMasterGain: (gainDb) => {
-      queueEngineWrite("master:gain", "Master fader", () =>
-        apiSetMasterGainDb(gainDb),
-      );
-      set((store) =>
-        store.state ? { state: { ...store.state, master_gain_db: gainDb } } : {},
-      );
+      queueEngineWrite("master:gain", "Master fader", () => apiSetMasterGainDb(gainDb));
+      set((store) => (store.state ? { state: { ...store.state, master_gain_db: gainDb } } : {}));
     },
     setMasterMute: (muted) => {
-      runEngineWrite("Master mute", () => apiSetMasterMute(muted));
-      set((store) =>
-        store.state ? { state: { ...store.state, master_muted: muted } } : {},
-      );
+      setMute("Master mute", muted, apiSetMasterMute, (state, master_muted) => ({
+        ...state,
+        master_muted,
+      }));
     },
     setMasterLimiterThresholdDb: (thresholdDb) => {
       queueEngineWrite("master:limiter", "Limiter threshold", () =>
@@ -765,71 +693,44 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setSoloMode: (mode) => {
-      queueEngineWrite("monitor:solo-mode", "Monitor solo mode", () =>
-        apiSetSoloMode(mode),
-      );
-      set((store) =>
-        store.state ? { state: { ...store.state, solo_mode: mode } } : {},
-      );
+      queueEngineWrite("monitor:solo-mode", "Monitor solo mode", () => apiSetSoloMode(mode));
+      set((store) => (store.state ? { state: { ...store.state, solo_mode: mode } } : {}));
     },
     setMonitorGain: (gainDb) => {
-      queueEngineWrite("monitor:gain", "Monitor level", () =>
-        apiSetMonitorGainDb(gainDb),
-      );
-      set((store) =>
-        store.state
-          ? { state: { ...store.state, monitor_gain_db: gainDb } }
-          : {},
-      );
+      queueEngineWrite("monitor:gain", "Monitor level", () => apiSetMonitorGainDb(gainDb));
+      set((store) => (store.state ? { state: { ...store.state, monitor_gain_db: gainDb } } : {}));
     },
     setMonitorMute: (muted) => {
-      queueEngineWrite("monitor:mute", "Monitor mute", () =>
-        apiSetMonitorMute(muted),
-      );
-      set((store) =>
-        store.state
-          ? { state: { ...store.state, monitor_muted: muted } }
-          : {},
-      );
+      setMute("Monitor mute", muted, apiSetMonitorMute, (state, monitor_muted) => ({
+        ...state,
+        monitor_muted,
+      }));
     },
     setBusGain: (index, gainDb) => {
-      queueEngineWrite(`bus:${index}:gain`, "Bus fader", () =>
-        apiSetBusGainDb(index, gainDb),
-      );
+      queueEngineWrite(`bus:${index}:gain`, "Bus fader", () => apiSetBusGainDb(index, gainDb));
       set((store) =>
-        store.state
-          ? { state: updateLinkedBus(store.state, index, { gain_db: gainDb }) }
-          : {},
+        store.state ? { state: updateLinkedBus(store.state, index, { gain_db: gainDb }) } : {},
       );
     },
     setBusMute: (index, muted) => {
-      runEngineWrite("Bus mute", () => apiSetBusMute(index, muted));
-      set((store) =>
-        store.state
-          ? { state: updateLinkedBus(store.state, index, { muted }) }
-          : {},
+      setMute(
+        "Bus mute",
+        muted,
+        (value) => apiSetBusMute(index, value),
+        (state, value, stale) =>
+          (stale ? updateBus : updateLinkedBus)(state, index, { muted: value }),
       );
     },
     setBusSolo: (index, solo) => {
       runEngineWrite("Bus solo", () => apiSetBusSolo(index, solo));
-      set((store) =>
-        store.state
-          ? { state: updateLinkedBus(store.state, index, { solo }) }
-          : {},
-      );
+      set((store) => (store.state ? { state: updateLinkedBus(store.state, index, { solo }) } : {}));
     },
     setBusPan: (index, pan) => {
-      queueEngineWrite(`bus:${index}:pan`, "Bus pan", () =>
-        apiSetBusPan(index, pan),
-      );
-      set((store) =>
-        store.state ? { state: updateBus(store.state, index, { pan }) } : {},
-      );
+      queueEngineWrite(`bus:${index}:pan`, "Bus pan", () => apiSetBusPan(index, pan));
+      set((store) => (store.state ? { state: updateBus(store.state, index, { pan }) } : {}));
     },
     setBusPolarityInverted: (index, inverted) => {
-      runEngineWrite("Bus polarity", () =>
-        apiSetBusPolarityInverted(index, inverted),
-      );
+      runEngineWrite("Bus polarity", () => apiSetBusPolarityInverted(index, inverted));
       set((store) =>
         store.state
           ? {
@@ -841,9 +742,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusCompressorEnabled: (index, enabled) => {
-      runEngineWrite("Compressor enable", () =>
-        apiSetBusCompressorEnabled(index, enabled),
-      );
+      runEngineWrite("Compressor enable", () => apiSetBusCompressorEnabled(index, enabled));
       set((store) =>
         store.state
           ? {
@@ -925,9 +824,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusCompressorDetectorMode: (index, mode) => {
-      runEngineWrite("Compressor detector", () =>
-        apiSetBusCompressorDetectorMode(index, mode),
-      );
+      runEngineWrite("Compressor detector", () => apiSetBusCompressorDetectorMode(index, mode));
       set((store) =>
         store.state
           ? {
@@ -953,10 +850,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusCompressorSidechainHpfHz: (index, frequencyHz) => {
-      queueEngineWrite(
-        `bus:${index}:compressor:sidechain`,
-        "Compressor sidechain filter",
-        () => apiSetBusCompressorSidechainHpfHz(index, frequencyHz),
+      queueEngineWrite(`bus:${index}:compressor:sidechain`, "Compressor sidechain filter", () =>
+        apiSetBusCompressorSidechainHpfHz(index, frequencyHz),
       );
       set((store) =>
         store.state
@@ -969,9 +864,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusExpanderEnabled: (index, enabled) => {
-      runEngineWrite("Gate enable", () =>
-        apiSetBusExpanderEnabled(index, enabled),
-      );
+      runEngineWrite("Gate enable", () => apiSetBusExpanderEnabled(index, enabled));
       set((store) =>
         store.state
           ? {
@@ -1067,9 +960,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusExpanderDetectorMode: (index, mode) => {
-      runEngineWrite("Gate detector", () =>
-        apiSetBusExpanderDetectorMode(index, mode),
-      );
+      runEngineWrite("Gate detector", () => apiSetBusExpanderDetectorMode(index, mode));
       set((store) =>
         store.state
           ? {
@@ -1081,10 +972,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusExpanderSidechainHpfHz: (index, frequencyHz) => {
-      queueEngineWrite(
-        `bus:${index}:expander:sidechain`,
-        "Gate sidechain filter",
-        () => apiSetBusExpanderSidechainHpfHz(index, frequencyHz),
+      queueEngineWrite(`bus:${index}:expander:sidechain`, "Gate sidechain filter", () =>
+        apiSetBusExpanderSidechainHpfHz(index, frequencyHz),
       );
       set((store) =>
         store.state
@@ -1097,9 +986,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusEqBandEnabled: (index, bandIndex, enabled) => {
-      runEngineWrite("EQ enable", () =>
-        apiSetBusEqBandEnabled(index, bandIndex, enabled),
-      );
+      runEngineWrite("EQ enable", () => apiSetBusEqBandEnabled(index, bandIndex, enabled));
       set((store) =>
         store.state
           ? {
@@ -1109,9 +996,7 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusEqBandType: (index, bandIndex, bandType) => {
-      runEngineWrite("EQ band type", () =>
-        apiSetBusEqBandType(index, bandIndex, bandType),
-      );
+      runEngineWrite("EQ band type", () => apiSetBusEqBandType(index, bandIndex, bandType));
       set((store) =>
         store.state
           ? {
@@ -1123,10 +1008,8 @@ export const useEngineStore = createWithEqualityFn<EngineStore>((setStore) => {
       );
     },
     setBusEqBandFrequencyHz: (index, bandIndex, frequencyHz) => {
-      queueEngineWrite(
-        `bus:${index}:eq:${bandIndex}:frequency`,
-        "EQ frequency",
-        () => apiSetBusEqBandFrequencyHz(index, bandIndex, frequencyHz),
+      queueEngineWrite(`bus:${index}:eq:${bandIndex}:frequency`, "EQ frequency", () =>
+        apiSetBusEqBandFrequencyHz(index, bandIndex, frequencyHz),
       );
       set((store) =>
         store.state

@@ -1,0 +1,371 @@
+.patch-panel,
+.patch-review {
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.6rem;
+}
+.patch-controls,
+.patch-actions,
+.patch-source > .screen-caption {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.42rem;
+}
+.patch-controls .select {
+  margin-left: auto;
+  width: min(37%, 10rem);
+  flex: none;
+}
+#root .patch-controls .button {
+  min-height: 1.9rem;
+  white-space: nowrap;
+}
+.patch-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  gap: 0.6rem;
+}
+.patch-channels {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  gap: 0.25rem;
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+}
+.patch-channels button,
+.source-grid button {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  padding: 0;
+  border-radius: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  color: #e2e5ed;
+  font-size: 0.74rem;
+  font-weight: 540;
+  line-height: 1.1;
+}
+.patch-channels button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 0.4rem;
+  padding: 0 0.5rem 0 0.28rem;
+}
+.patch-index {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  height: 64%;
+  min-height: 1rem;
+  min-width: 1.45rem;
+  border-left: 0.2rem solid;
+  border-radius: 0.14rem;
+  font-size: 0.67rem;
+  color: #b6bac5;
+}
+.patch-assignment {
+  font-size: 0.68rem;
+  color: #bcc5d0;
+  white-space: nowrap;
+}
+.patch-channels button[data-warning="true"] .patch-assignment,
+.patch-summary span[data-warning="true"] {
+  color: #ffbd72;
+}
+.patch-channels button[data-changed="true"] .patch-assignment {
+  font-weight: 640;
+  color: var(--accent);
+}
+.patch-channels button[aria-pressed="true"],
+.source-grid button[aria-pressed="true"] {
+  border-color: #cd9747;
+  color: #ffe0a4;
+  background: #392d1c;
+}
+.patch-channels button:hover,
+.source-grid button:hover,
+.tap-destination:hover {
+  border-color: #e8d5ab9c;
+  background-color: #2e313b;
+}
+.patch-panel button:focus-visible,
+.tap-destination:focus-visible,
+.patch-review ul:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.patch-source {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #15171c;
+  border: 1px solid var(--edge);
+  border-radius: 0.45rem;
+  padding: 0.55rem;
+  gap: 0.5rem;
+}
+.patch-source > .screen-caption {
+  justify-content: space-between;
+}
+#root .patch-source .screen-button {
+  height: 1.7rem;
+  padding-inline: 0.75rem;
+}
+.source-grid {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  gap: 0.28rem;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+.source-grid button {
+  position: relative;
+  justify-content: center;
+  color: #e5e7eb;
+  background-color: #23262e;
+  padding-bottom: 0.25rem;
+}
+.source-grid button small {
+  position: absolute;
+  right: 0.1rem;
+  top: 0.15rem;
+  color: var(--accent);
+  font-size: 0.55rem;
+}
+.source-grid button i {
+  position: absolute;
+  inset: auto 12% 14%;
+  height: 0.18rem;
+  min-height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #6ddc7e 70%, #f0a930 70% 95%, #ef4444 95%);
+  clip-path: inset(0 100% 0 0);
+}
+.source-grid button[data-available="false"]:not([aria-pressed="true"]) {
+  color: #939aaa;
+  background: #191b22;
+  border-style: dashed;
+  border-color: #41434f;
+}
+.patch-summary {
+  min-width: 0;
+  display: grid;
+  margin-right: auto;
+  gap: 0.14rem;
+  font-size: 0.69rem;
+  line-height: 1.18;
+  color: #b2b5c0;
+}
+.patch-summary strong {
+  font-weight: 620;
+  font-size: 0.73rem;
+  color: #e1e5ee;
+}
+.patch-review {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.patch-review h3 {
+  outline: none;
+}
+.patch-review p,
+.patch-stale p {
+  color: #c6cad3;
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+.patch-review ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+.patch-review li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 4rem auto 4rem;
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.35rem;
+  gap: 0.3rem 0.6rem;
+  font-size: 0.73rem;
+  line-height: 1.25;
+  padding: 0.55rem;
+}
+.patch-review li strong {
+  color: #ffce7c;
+  font-weight: 620;
+}
+.patch-review li small {
+  grid-column: 1 / -1;
+  font-size: 0.65rem;
+  color: #dcb783;
+}
+.patch-stale {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  height: 100%;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+}
+.routing-matrix {
+  /* A long source name must shrink inside the selector before the LR column. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.tap-destination {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  min-width: 0;
+  gap: 0.1rem;
+  font-size: 0.7rem;
+  line-height: 1.05;
+  padding: 0.2rem;
+  border-radius: 0.22rem;
+}
+.tap-destination span,
+.tap-destination small {
+  max-width: 100%;
+}
+.tap-destination span[data-bus]::before {
+  content: attr(data-bus);
+  color: #aeb6c7;
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.28rem;
+}
+.tap-destination small {
+  color: #a5a9b2;
+  font-size: 0.6rem;
+  font-weight: 520;
+  white-space: nowrap;
+}
+.tap-destination small[data-on="true"] {
+  color: #82dcb1;
+}
+@container (width < 29rem) {
+  .patch-controls > .screen-caption {
+    display: none;
+  }
+  .patch-controls {
+    gap: 0.3rem;
+  }
+  .patch-controls .select {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+  #root .patch-controls .button {
+    font-size: 0.61rem !important;
+    padding-inline: 0.38rem;
+  }
+  #root .patch-controls .select__trigger {
+    padding: 0 0.4rem;
+  }
+  #root .patch-controls .select__value {
+    font-size: 0.67rem;
+  }
+  .patch-panel,
+  .patch-review {
+    gap: 0.45rem;
+  }
+  .patch-editor {
+    grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+  .patch-channels button {
+    font-size: 0.65rem;
+    gap: 0.19rem;
+    padding: 0 0.3rem 0 0.16rem;
+  }
+  .patch-index {
+    min-width: 1.14rem;
+    font-size: 0.59rem;
+  }
+  .patch-assignment {
+    font-size: 0.59rem;
+  }
+  .patch-source {
+    padding: 0.36rem;
+    gap: 0.38rem;
+  }
+  .patch-source > .screen-caption {
+    font-size: 0.57rem;
+    letter-spacing: 0.02em;
+  }
+  #root .patch-source .screen-button {
+    padding-inline: 0.52rem;
+    height: 1.48rem;
+  }
+  .source-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    gap: 0.18rem;
+  }
+  .source-grid button {
+    font-size: 0.64rem;
+  }
+  .source-grid button small {
+    font-size: 0.47rem;
+    top: 0.05rem;
+  }
+  .patch-summary {
+    font-size: 0.58rem;
+  }
+  .patch-summary strong {
+    font-size: 0.65rem;
+  }
+  #root .patch-actions .screen-button {
+    padding-inline: 0.52rem;
+  }
+  .patch-review p,
+  .patch-review li {
+    font-size: 0.68rem;
+  }
+  .patch-review li {
+    padding: 0.45rem;
+    gap: 0.32rem;
+    grid-template-columns: minmax(0, 1fr) 3.1rem auto 3.1rem;
+  }
+  .console-screen .routing-matrix {
+    gap: 0.4rem;
+  }
+  .routing-matrix .screen-caption {
+    font-size: 0.63rem;
+  }
+  #root .routing-matrix .select__trigger {
+    padding: 0 0.35rem;
+  }
+  #root .routing-matrix .select__value {
+    font-size: 0.65rem;
+  }
+  .routing-matrix .routing-rows {
+    gap: 0.2rem;
+  }
+  .routing-matrix .routing-rows > div {
+    gap: 0.17rem;
+    grid-template-columns: 1.25fr repeat(4, minmax(0, 1fr)) 0.6fr;
+  }
+  .tap-destination {
+    font-size: 0.62rem;
+  }
+  .tap-destination small {
+    font-size: 0.55rem;
+  }
+  #root .routing-matrix .routing-rows .screen-button.button {
+    font-size: clamp(0.6rem, 2.6cqw, 0.68rem) !important;
+    letter-spacing: 0 !important;
+  }
+}

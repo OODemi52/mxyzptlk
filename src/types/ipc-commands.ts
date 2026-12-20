@@ -1,3 +1,4 @@
+import type { Processing, Tone } from "@/features/presets/model";
 import type {
   AudioIoStateSnapshot,
   EngineStateSnapshot,
@@ -7,10 +8,15 @@ import type {
   EffectKind,
   EffectSettings,
 } from "@/features/engine/types";
-import type { SignalSnapshot } from "@/features/meter/types/meter";
+import type { MeterView, SignalSnapshot } from "@/features/meter/types/meter";
 import type { MuteGroupsSnapshot } from "@/features/mute-groups/types";
 import type { UiRecoveryDiagnostics } from "@/types/ui-recovery";
-import type { ExportStatus, PlaybackStatus, RecordingSession, RecordingStatus } from "@/features/recording/types";
+import type {
+  ExportStatus,
+  PlaybackStatus,
+  RecordingSession,
+  RecordingStatus,
+} from "@/features/recording/types";
 import type {
   BusType,
   ChannelSource,
@@ -19,7 +25,11 @@ import type {
   SendTapPoint,
   StripColor,
   StripIcon,
+  StripLabel,
+  StripTarget,
 } from "@/features/routing/types";
+
+type SavedProfileArgs = { name: string; expectedUpdatedAtEpochMs?: number };
 
 export interface CommandArgs {
   get_engine_state: null;
@@ -45,14 +55,7 @@ export interface CommandArgs {
   set_channel_eq_band_type: {
     channelIndex: number;
     bandIndex: number;
-    bandType:
-      | "LowShelf"
-      | "Peak"
-      | "HighShelf"
-      | "Notch"
-      | "BandPass"
-      | "LowPass"
-      | "HighPass";
+    bandType: "LowShelf" | "Peak" | "HighShelf" | "Notch" | "BandPass" | "LowPass" | "HighPass";
   };
   set_channel_eq_band_frequency_hz: {
     channelIndex: number;
@@ -168,14 +171,7 @@ export interface CommandArgs {
   set_bus_eq_band_type: {
     busIndex: number;
     bandIndex: number;
-    bandType:
-      | "LowShelf"
-      | "Peak"
-      | "HighShelf"
-      | "Notch"
-      | "BandPass"
-      | "LowPass"
-      | "HighPass";
+    bandType: "LowShelf" | "Peak" | "HighShelf" | "Notch" | "BandPass" | "LowPass" | "HighPass";
   };
   set_bus_eq_band_frequency_hz: {
     busIndex: number;
@@ -196,10 +192,14 @@ export interface CommandArgs {
     kind: "none" | "channel" | "bus" | "master";
     index?: number;
   };
+  set_meter_view: { view: MeterView };
   set_channel_source: { channelIndex: number; source: ChannelSource };
+  apply_processing: { target: StripTarget; expected: Processing; change: Processing };
+  apply_input_patch: { expectedSources: ChannelSource[]; sources: ChannelSource[] };
   set_channel_name: { channelIndex: number; name: string };
   set_channel_color: { channelIndex: number; color: StripColor };
   set_channel_icon: { channelIndex: number; icon: StripIcon };
+  set_strip_label: { target: StripTarget; changes: Partial<StripLabel> };
   set_route_to_master: { channelIndex: number; toMaster: boolean };
   set_send_enabled: {
     channelIndex: number;
@@ -227,11 +227,13 @@ export interface CommandArgs {
   set_monitor_output_device: { deviceId: string };
   clear_monitor_output_device: null;
   list_profiles: null;
-  save_profile: { name: string };
-  load_profile: { name: string };
-  delete_profile: { name: string };
+  save_profile: SavedProfileArgs & { createOnly?: boolean };
+  load_profile: SavedProfileArgs;
+  delete_profile: SavedProfileArgs;
+  duplicate_profile: { source: ProfileSummary; name: string };
+  rename_profile: { source: ProfileSummary; name: string };
   import_profile: { document: string; name: string | null };
-  export_profile: { name: string };
+  export_profile: SavedProfileArgs;
   open_profile_exports: null;
   get_log_dir: null;
   get_recording_status: null;
@@ -243,7 +245,11 @@ export interface CommandArgs {
   get_playback_status: null;
   open_recording_playback: { path: string };
   set_recording_playback: { playing: boolean };
-  seek_recording_playback: { seconds: number; loopStartSeconds: number | null; loopEndSeconds: number | null };
+  seek_recording_playback: {
+    seconds: number;
+    loopStartSeconds: number | null;
+    loopEndSeconds: number | null;
+  };
   set_playback_program: { enabled: boolean };
   return_to_live_input: null;
   save_recording_mix: null;
@@ -251,6 +257,7 @@ export interface CommandArgs {
   export_recording_mix: null;
   cancel_recording_export: null;
   open_recording_export: { path: string };
+  apply_effect_tone: { expected: EffectSettings; change: Omit<Tone, "kind"> };
   set_effect_settings: { effect: EffectSettings };
   prepare_effect_bus: { effect: EffectKind; busIndex: number };
 }
@@ -335,10 +342,14 @@ export interface CommandReturn {
   set_bus_eq_band_gain_db: void;
   set_bus_eq_band_q: void;
   set_rta_target: void;
+  set_meter_view: void;
   set_channel_source: void;
+  apply_processing: void;
+  apply_input_patch: void;
   set_channel_name: void;
   set_channel_color: void;
   set_channel_icon: void;
+  set_strip_label: void;
   set_route_to_master: void;
   set_send_enabled: void;
   set_send_tap_point: void;
@@ -361,6 +372,8 @@ export interface CommandReturn {
   save_profile: void;
   load_profile: void;
   delete_profile: void;
+  duplicate_profile: void;
+  rename_profile: void;
   import_profile: string;
   export_profile: string;
   open_profile_exports: void;
@@ -382,6 +395,7 @@ export interface CommandReturn {
   export_recording_mix: ExportStatus;
   cancel_recording_export: ExportStatus;
   open_recording_export: void;
+  apply_effect_tone: void;
   set_effect_settings: void;
   prepare_effect_bus: void;
 }

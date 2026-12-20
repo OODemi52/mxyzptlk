@@ -27,7 +27,7 @@ export function StripScribbleLabel({
   return (
     <div
       className={[
-        "relative h-14 w-15 overflow-hidden rounded-md border bg-zinc-950/5 px-1.5 pb-1 pt-2 text-white transition-opacity",
+        "strip-scribble relative h-14 w-15 overflow-hidden rounded-md border bg-zinc-950/5 px-1 py-1 text-white transition-opacity",
         isDisabled ? "opacity-50" : "opacity-100",
       ].join(" ")}
       style={{
@@ -38,7 +38,7 @@ export function StripScribbleLabel({
     >
       <div className="relative flex h-full flex-col justify-between">
         <span
-          className="pr-6 text-left text-[0.48rem] font-semibold leading-[0.66rem] tracking-[0.04em] text-white"
+          className="text-left text-[0.55rem] font-semibold leading-[0.69rem] tracking-normal text-white normal-case [overflow-wrap:anywhere]"
           style={TWO_LINE_CLAMP_STYLE}
           title={name}
         >
@@ -46,19 +46,17 @@ export function StripScribbleLabel({
         </span>
         {icon && icon !== "None" ? (
           <span
-            className="pointer-events-none absolute bottom-1 right-1 text-white/70"
+            className="pointer-events-none absolute bottom-0.5 right-0.5 text-white/70"
             style={{
               color: tokens.accent,
-              filter: isDisabled
-                ? "none"
-                : `drop-shadow(0 0 6px ${tokens.glow})`,
+              filter: isDisabled ? "none" : `drop-shadow(0 0 6px ${tokens.glow})`,
             }}
           >
-            <StripIconGlyph icon={icon} size={17} />
+            <StripIconGlyph icon={icon} size={17} className="size-[1.08rem]" />
           </span>
         ) : null}
         {pairLabel ? (
-          <span className="absolute bottom-0.5 left-0 text-[0.42rem] font-semibold uppercase tracking-[0.16em] text-white/70">
+          <span className="absolute bottom-0.5 left-0 text-[0.45rem] font-semibold tracking-[0.05em] text-white/70">
             {pairLabel}
           </span>
         ) : (

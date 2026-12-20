@@ -1,14 +1,12 @@
 import { useState } from "react";
+import { reviewChange } from "@/components/ui/actions/menu";
+import { appQueryClient } from "@/provider";
+import { PLAYBACK_STATUS_KEY } from "../hooks/use-playback-status";
 import { Button } from "@heroui/react";
 
 import { useAudioIoState } from "@/features/audio-devices/hooks/use-audio-io-state";
 import { useConsoleStore } from "@/features/console/stores/console-store";
-import {
-  clampPlaybackPosition,
-  isPlaybackLoopValid,
-  playbackLabel,
-  playbackTime,
-} from "../format";
+import { clampPlaybackPosition, isPlaybackLoopValid, playbackLabel, playbackTime } from "../format";
 import { usePlaybackActions } from "../hooks/use-playback-actions";
 import type { PlaybackStatus } from "../types";
 import { ExportControls } from "./export-controls";
@@ -29,6 +27,14 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
   const loopValid = isPlaybackLoopValid(start, end, status.duration_seconds);
   const atEnd = status.position_seconds >= status.duration_seconds;
   const error = actions.error?.message ?? status.error;
+  const sameSession = () => {
+    const latest = appQueryClient.getQueryData<PlaybackStatus>(PLAYBACK_STATUS_KEY);
+    return (
+      latest?.active &&
+      latest.session_path === status.session_path &&
+      latest.program_enabled === status.program_enabled
+    );
+  };
 
   const seek = async (seconds: number) => {
     const next = clampPlaybackPosition(seconds, status.duration_seconds);
@@ -43,10 +49,10 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
   };
 
   return (
-    <div className="grid shrink-0 gap-3">
+    <div id="remix-playback" className="grid min-w-0 shrink-0 grid-cols-1 gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-[0.22em] text-ink">
+          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-ink">
             Remix playback
           </div>
           <div
@@ -60,17 +66,15 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
           className={`shrink-0 text-right text-xs font-semibold ${status.program_enabled ? "text-red-300" : "text-amber-300"}`}
         >
           {playbackLabel(status)}
-          <div className="mt-1 text-lg tabular-nums text-ink">
+          <div className="mt-1 text-lg leading-tight tabular-nums text-ink">
             {playbackTime(position)} / {playbackTime(status.duration_seconds)}
           </div>
         </div>
       </div>
 
       <p className="text-xs text-ink-muted">
-        Live input is disconnected while remixing. Use the mixer normally; the original tracks
-        stay unchanged.
-        {!status.program_enabled &&
-          " Program output is silent; playback is sent only to monitoring."}
+        Live input is disconnected. Remixing leaves the original tracks intact.
+        {!status.program_enabled && " Program output is silent. Playback goes to Monitor only."}
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -87,7 +91,7 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
           </Button>
         ))}
         <span className="text-[0.65rem] text-ink-muted">
-          Playback continues. Utility brings you back here.
+          Playback continues. Return via Recorder.
         </span>
       </div>
 
@@ -101,7 +105,7 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
           value={position}
           aria-valuetext={playbackTime(position)}
           disabled={actions.pending || status.duration_seconds <= 0}
-          className="h-3 w-full cursor-pointer accent-amber-400 disabled:cursor-default disabled:opacity-50"
+          className="h-4 w-full cursor-pointer accent-amber-400 disabled:cursor-default disabled:opacity-50"
           onChange={(event) => setSeekPosition(event.currentTarget.valueAsNumber)}
           onPointerUp={(event) => {
             void seek(event.currentTarget.valueAsNumber);
@@ -171,11 +175,16 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
           variant="outline"
           className="h-9"
           isDisabled={actions.pending}
-          onPress={() => {
+          onPress={async () => {
             if (
-              window.confirm(
-                "Return to the live X32 input and restore the live mix? The app will save your remix settings first. If saving fails, live input will still be restored and the error will be shown.",
-              )
+              (await reviewChange({
+                title: "Return to the live mix?",
+                detail: status.name ?? undefined,
+                message:
+                  "Your remix settings will be saved first. If saving fails, live input will still be restored and the error will be shown.",
+                accept: "Return to Live",
+              })) &&
+              sameSession()
             ) {
               void actions.run({ kind: "live" });
             }
@@ -185,22 +194,25 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
         </Button>
         <Button
           size="sm"
-          className={`h-9 font-semibold ${status.program_enabled ? "bg-red-500 text-white" : "bg-zinc-800 text-ink"}`}
+          className={`h-9 font-semibold ${status.program_enabled ? "bg-red-700 text-white" : "bg-zinc-800 text-ink"}`}
           isDisabled={actions.pending}
-          onPress={() => {
+          onPress={async () => {
             if (
               !status.program_enabled &&
-              !window.confirm(
-                "Enable recorded playback on the program output? The ATEM/OBS will hear this recorded mix when playback runs.",
-              )
+              (!(await reviewChange({
+                title: "Send recorded playback to Program?",
+                detail: status.name ?? undefined,
+                message:
+                  "Everyone listening to Program will hear the recorded mix when playback runs.",
+                accept: "Enable Program",
+              })) ||
+                !sameSession())
             )
               return;
             void actions.run({ kind: "program", enabled: !status.program_enabled });
           }}
         >
-          {status.program_enabled
-            ? "Program on · switch to monitor only"
-            : "Enable program output"}
+          {status.program_enabled ? "Program on · switch to monitor only" : "Enable program output"}
         </Button>
       </div>
 
@@ -278,8 +290,8 @@ export function PlaybackControls({ status }: { status: PlaybackStatus }) {
       )}
       {status.underflow_frames > 0 && (
         <p className="text-xs text-amber-200">
-          Playback ran out of buffered audio for {status.underflow_frames.toLocaleString()}{" "}
-          frames. Check disk performance; the recorded files are unchanged.
+          Playback ran out of buffered audio for {status.underflow_frames.toLocaleString()} frames.
+          Check disk performance; the recorded files are unchanged.
         </p>
       )}
       {actions.saved && (

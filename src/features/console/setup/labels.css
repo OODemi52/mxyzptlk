@@ -1,0 +1,439 @@
+.strip-editor {
+  display: grid;
+  grid-template-columns: clamp(6.5rem, 28%, 16rem) minmax(0, 1fr);
+  gap: clamp(0.45rem, 1.55cqw, 0.85rem);
+  height: 100%;
+  min-height: 0;
+}
+.strip-index {
+  display: grid;
+  grid-template-rows: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 0.65rem;
+  min-height: 0;
+}
+.strip-index section {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.strip-index section > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 1px;
+}
+.strip-index button,
+.label-editor button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  border-radius: 0.28rem;
+  border: 1px solid #ffffff0f;
+  background: #24272e;
+  color: #d2d5de;
+  font-size: 0.67rem;
+  font-weight: 550;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.strip-index button {
+  background: var(--surface);
+  min-height: 0;
+  border-radius: 0.2rem;
+  border-bottom-width: 2px;
+}
+.strip-index button svg {
+  display: none;
+}
+@container (width >= 42rem) {
+  .strip-index button svg {
+    display: block;
+    opacity: 0.75;
+  }
+}
+.strip-index button:hover,
+.label-editor button:not(:disabled):hover {
+  background-color: #363a43;
+  border-color: #ffffff36;
+  color: white;
+}
+.strip-index button[aria-pressed="true"],
+.label-editor button[aria-pressed="true"] {
+  color: #ffd891;
+  background-color: #3b2e1d;
+  border-color: #dd9d43;
+}
+.strip-index button:focus-visible,
+.label-editor button:focus-visible {
+  outline: 2px solid #ffdfac;
+  outline-offset: -2px;
+}
+.label-editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.label-editor-shell {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 0.48rem;
+  overflow: hidden;
+}
+.label-editor {
+  --picker-columns: 6;
+  --color-columns: 6;
+  --cell-size: 0.64rem;
+  --label-pad: 0.72rem;
+  --label-gap: 0.38rem;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) 1.85rem;
+  height: 100%;
+  min-width: 0;
+  gap: 0.58rem;
+  padding: var(--label-pad);
+}
+.label-header {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.label-header > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.label-summary,
+.label-summary span {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  white-space: nowrap;
+}
+.label-summary {
+  margin-bottom: 0.38rem;
+  font-size: 0.66rem;
+  color: #c0c4ce;
+  font-weight: 500;
+  gap: 0.75rem;
+}
+.label-summary strong {
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: #f3f4fb;
+  margin-right: auto;
+}
+.label-summary i {
+  width: 0.56rem;
+  height: 0.56rem;
+  border-radius: 0.15rem;
+}
+.label-name,
+.label-filter,
+.label-tabs {
+  display: flex;
+  min-width: 0;
+  gap: 0.32rem;
+}
+.label-name input,
+.label-filter > div {
+  flex: 1;
+  min-width: 0;
+  color: #f4f4f6;
+  background: #0d0e12;
+  border: 1px solid #383b45;
+  border-radius: 0.3rem;
+  box-shadow: none;
+}
+.label-editor input {
+  text-transform: none;
+  letter-spacing: 0;
+  outline: 0;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  font-weight: 500;
+  font-size: 0.84rem;
+  line-height: 1.3;
+  padding: 0.24rem 0.48rem;
+  height: 2.06rem;
+  caret-color: var(--accent);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.label-name input:focus,
+.label-filter > div:focus-within {
+  border-color: var(--accent);
+}
+.label-name button {
+  width: 2.06rem;
+}
+.label-tabs button {
+  flex: 1;
+  height: 1.85rem;
+  background-color: #121317;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+.label-colors,
+.label-glyphs {
+  display: grid;
+  grid-template-columns: repeat(var(--color-columns), minmax(0, 1fr));
+  gap: var(--label-gap);
+  min-height: 0;
+}
+.label-colors {
+  grid-auto-rows: minmax(0, 1fr);
+}
+.label-colors button,
+.label-glyphs button {
+  flex-direction: column;
+  font-size: var(--cell-size);
+  gap: 0.26rem;
+  min-height: 0;
+}
+.label-colors button {
+  padding: 0.3rem;
+}
+.label-colors button span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+  height: 65%;
+  border-radius: 0.16rem;
+  color: #090a0f;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.label-colors button svg {
+  width: 0.92rem;
+  height: 0.92rem;
+  max-height: 100%;
+  min-height: 0;
+}
+.label-icons {
+  display: grid;
+  gap: 0.48rem;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.label-filter > div {
+  display: flex;
+  align-items: center;
+  padding-left: 0.48rem;
+}
+.label-filter input {
+  flex: 1;
+  font-size: 0.72rem;
+  height: 1.74rem;
+  padding-inline: 0.3rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.label-filter input::placeholder {
+  color: #a8aeba;
+}
+.label-filter svg {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.label-filter button {
+  padding: 0 0.56rem;
+  white-space: nowrap;
+}
+.label-filter > div button {
+  background-color: transparent;
+  border: none;
+  padding: 0.28rem;
+}
+.label-sections {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #565b65 transparent;
+  scrollbar-width: thin;
+  scroll-padding-block: 0.25rem;
+}
+.label-sections h4,
+.label-recent > span {
+  color: #a9afbe;
+  text-transform: uppercase;
+  font-size: 0.59rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+}
+.label-sections h4 {
+  margin-bottom: 0.32rem;
+}
+.label-sections > div + div {
+  margin-top: 0.78rem;
+}
+.label-sections p {
+  padding-block: 1.2rem;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #b5b9c7;
+}
+.label-glyphs {
+  grid-template-columns: repeat(var(--picker-columns), minmax(0, 1fr));
+}
+.label-glyphs button {
+  height: 3.18rem;
+  line-height: 1;
+}
+.label-glyphs button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.label-recent {
+  display: flex;
+  align-items: center;
+  gap: var(--label-gap);
+  border-top: 1px solid var(--edge);
+  padding-top: 0.38rem;
+}
+.label-recent > span {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.label-recent > span svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.label-recent button {
+  height: 100%;
+  width: 2.15rem;
+}
+.label-recent button > span {
+  width: 75%;
+  height: 65%;
+  border-radius: 0.12rem;
+}
+.label-backdrop[data-slot] {
+  background: #04050899;
+}
+.label-backdrop .label-dialog {
+  padding: 0;
+  width: min(26rem, 90vw);
+  max-width: none;
+  height: min(32rem, 85vh);
+  border-radius: 0.72rem;
+  background: var(--surface);
+  color: #f1f3fa;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  box-shadow: 0 1rem 3rem #0009;
+  overflow: hidden;
+}
+.label-dialog .label-editor-shell {
+  height: 100%;
+  border-radius: inherit;
+}
+.label-dialog .label-editor {
+  grid-template-rows: auto auto minmax(0, 1fr) 1.85rem auto;
+  padding: 0.92rem;
+  gap: 0.75rem;
+}
+.label-editor footer {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 0.4rem;
+}
+.label-editor footer span {
+  font-size: 0.69rem;
+  color: #ffc0b5;
+  margin-right: auto;
+}
+.label-editor footer button {
+  height: 1.95rem;
+  width: 4.9rem;
+  font-size: 0.75rem;
+}
+.label-editor footer button:last-child {
+  color: #291c09;
+  background: var(--accent);
+  font-weight: 650;
+}
+@container (width < 23rem) {
+  .label-editor {
+    --picker-columns: 4;
+    --color-columns: 4;
+    --cell-size: 0.62rem;
+    --label-pad: 0.55rem;
+    --label-gap: 0.28rem;
+    gap: 0.44rem;
+  }
+  .label-colors button {
+    padding: 0.18rem;
+    gap: 0.18rem;
+  }
+  .label-recent button {
+    width: 1.65rem;
+  }
+}
+@container (height < 23rem) and (width < 23rem) {
+  .label-editor {
+    --label-gap: 0.21rem;
+    --label-pad: 0.42rem;
+    gap: 0.38rem;
+  }
+  .label-colors button {
+    padding: 0.1rem;
+    gap: 0.1rem;
+  }
+}
+@container (width < 16rem) {
+  .label-editor {
+    --picker-columns: 3;
+    --cell-size: 0.56rem;
+    --label-pad: 0.42rem;
+    --label-gap: 0.21rem;
+    gap: 0.38rem;
+  }
+  .label-summary {
+    gap: 0.34rem;
+    font-size: 0.59rem;
+  }
+  .label-summary span {
+    gap: 0.19rem;
+  }
+  .label-summary strong {
+    letter-spacing: 0;
+  }
+  .label-colors button {
+    padding: 0.1rem;
+    gap: 0.1rem;
+  }
+  .label-colors button svg {
+    width: 0.72rem;
+    height: 0.72rem;
+  }
+  .label-glyphs button {
+    height: 2.95rem;
+  }
+  .label-filter > div {
+    padding-left: 0.25rem;
+  }
+  .label-filter button {
+    padding-inline: 0.34rem;
+    font-size: 0.61rem;
+  }
+  .label-filter input {
+    font-size: 0.62rem;
+    padding-inline: 0.2rem;
+  }
+  .label-recent button {
+    width: 1.43rem;
+  }
+}

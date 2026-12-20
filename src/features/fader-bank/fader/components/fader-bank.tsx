@@ -1,3 +1,7 @@
+import { useEffect } from "react";
+import { watchSendTarget } from "@/features/routing/sends-on-faders";
+import { useRoutingStore } from "@/features/routing/stores/routing-store";
+import { SendModeKey } from "./send-mode-key";
 import { FaderBankSwitcher } from "./fader-bank-switcher";
 import { ChannelStrip } from "../../channel/components/channel-strip";
 import { useChannelBank } from "../../channel/hooks/use-channel-bank";
@@ -6,6 +10,8 @@ import { useFaderBankStore } from "../../stores/fader-bank-store";
 import { BusStrip } from "../../bus/components/bus-strip";
 
 export function FaderBank() {
+  useEffect(watchSendTarget, []);
+  const sends = useRoutingStore((s) => s.sendsOnFaderActive);
   const bankLayer = useFaderBankStore((store) => store.bankLayer);
   const setBankLayer = useFaderBankStore((store) => store.setBankLayer);
   const {
@@ -64,20 +70,19 @@ export function FaderBank() {
           led="cyan"
           isActive={!isChannelLayer}
         />
+        <SendModeKey />
       </div>
-      <div className="grid h-full min-w-0 flex-1 grid-cols-8 justify-items-center gap-1">
+      <div
+        data-sends={sends}
+        className="strip-row grid h-full min-w-0 flex-1 justify-items-center gap-1"
+        style={{ gridTemplateColumns: `repeat(${bankSize}, minmax(0, 1fr))` }}
+      >
         {isChannelLayer
           ? visibleChannelIndices.map((channelIndex) => (
-              <ChannelStrip
-                key={`channel-${channelIndex}`}
-                index={channelIndex}
-              />
+              <ChannelStrip key={`channel-${channelIndex}`} index={channelIndex} />
             ))
           : visibleBusIndices.map((busIndex) => (
-              <BusStrip
-                key={`bus-${busIndex}`}
-                index={busIndex}
-              />
+              <BusStrip key={`bus-${busIndex}`} index={busIndex} />
             ))}
       </div>
     </div>

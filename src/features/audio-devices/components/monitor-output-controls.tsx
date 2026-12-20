@@ -1,67 +1,38 @@
 import { Button, Slider } from "@heroui/react";
-import { useState } from "react";
+import { valueMenu } from "@/components/ui/knob/value-actions";
+import { NumericReadout } from "@/components/ui/knob/numeric-readout";
+import { menuRef, reviewChange } from "@/components/ui/actions/menu";
+import { useMonitorPicker } from "./use-monitor-picker";
+import { useMonitorDeviceStore } from "../stores/monitor-device-store";
 
 import { AppSelect } from "@/components/ui/app-select";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
-import {
-  clearMonitorOutputDevice,
-  fetchAudioIoState,
-  setMonitorOutputDevice,
-} from "@/services/api/devices";
 import { useAudioIoState } from "../hooks/use-audio-io-state";
 import { useOutputDeviceStore } from "../stores/output-device-store";
 import { isProgramOutputRunning } from "../audio-state";
 
-const PROGRAM_REQUIRED_ERROR = "Program output must be running before monitor output can be armed.";
-const PROGRAM_STOPPED_ERROR = "Program output stopped before Monitor Output could be armed.";
-
 export function MonitorOutputControls() {
   const devices = useOutputDeviceStore((store) => store.devices);
-  const { data: audioState, refetch } = useAudioIoState();
+  const { build } = useMonitorPicker();
+  const { data: audioState } = useAudioIoState();
   const gainDb = useEngineStore((store) => store.state?.monitor_gain_db ?? 0);
   const muted = useEngineStore((store) => store.state?.monitor_muted ?? false);
   const setMonitorGain = useEngineStore((store) => store.setMonitorGain);
   const setMonitorMute = useEngineStore((store) => store.setMonitorMute);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, change } = useMonitorDeviceStore();
+  const changeDevice = (id: string | null) => audioState && change(audioState, id);
+  const levelEntry = { value: gainDb, min: -60, max: 12, commit: setMonitorGain };
   const selectedId = audioState?.selected_monitor_device_id ?? null;
   const programRunning = isProgramOutputRunning(audioState);
   const waitingForProgram = selectedId !== null && !programRunning;
   const selectedAvailable =
     selectedId === null || devices.some((device) => device.id === selectedId);
-  const visibleError =
-    programRunning && (error === PROGRAM_REQUIRED_ERROR || error === PROGRAM_STOPPED_ERROR)
-      ? null
-      : error;
-
-  const changeDevice = async (deviceId: string | null) => {
-    if (deviceId !== null && !programRunning) {
-      setError(PROGRAM_REQUIRED_ERROR);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      if (deviceId === null) {
-        await clearMonitorOutputDevice();
-      } else {
-        const latestState = await fetchAudioIoState();
-        if (!isProgramOutputRunning(latestState)) {
-          throw new Error(PROGRAM_STOPPED_ERROR);
-        }
-        await setMonitorOutputDevice(deviceId);
-      }
-      await refetch();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/45 p-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div
+      ref={menuRef(build)}
+      className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/45 p-2"
+    >
+      <div className="device-assignment flex flex-wrap items-center gap-2">
         <span className="text-[0.65rem] font-semibold uppercase tracking-[0.09em] text-ink-muted">
           Monitor Output
         </span>
@@ -73,7 +44,7 @@ export function MonitorOutputControls() {
             label:
               device.id === audioState?.selected_output_device_id
                 ? device.name + " · Program"
-                : device.name,
+                : device.name + (device.is_default ? " · Default" : ""),
             isDisabled: device.id === audioState?.selected_output_device_id,
             textValue: device.name,
           }))}
@@ -97,14 +68,17 @@ export function MonitorOutputControls() {
           size="sm"
           variant="outline"
           isDisabled={busy || selectedId === null}
-          onPress={() => {
+          onPress={async () => {
             if (
-              window.confirm(
-                "Disarm monitor output? Headphone monitoring and solo listening will stop, but program output will continue.",
-              )
-            ) {
+              await reviewChange({
+                title: "Disarm monitor output?",
+                detail: devices.find((device) => device.id === selectedId)?.name,
+                message:
+                  "Headphone monitoring and solo listening will stop. Program output will continue.",
+                accept: "Disarm monitor",
+              })
+            )
               void changeDevice(null);
-            }
           }}
         >
           Disarm
@@ -137,6 +111,9 @@ export function MonitorOutputControls() {
             {muted ? "Muted" : "Mute"}
           </Button>
           <Slider
+            ref={menuRef(() =>
+              valueMenu({ id: "monitor", label: "Monitor level", entry: levelEntry }),
+            )}
             aria-label="Monitor level"
             minValue={-60}
             maxValue={12}
@@ -151,13 +128,18 @@ export function MonitorOutputControls() {
               <Slider.Thumb className="mixer-level-thumb outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-emerald-300/80" />
             </Slider.Track>
           </Slider>
-          <span className="w-14 text-right text-xs tabular-nums text-ink">
-            {gainDb.toFixed(1)} dB
-          </span>
+          <div className="monitor-level-value">
+            <NumericReadout
+              control="monitor"
+              key={selectedId}
+              label="Monitor level"
+              disabled={false}
+              text={gainDb.toFixed(1) + " dB"}
+              entry={levelEntry}
+            />
+          </div>
         </div>
       )}
-
-      {visibleError ? <p className="text-xs text-red-300">{visibleError}</p> : null}
     </div>
   );
 }

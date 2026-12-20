@@ -7,6 +7,7 @@ import { AudioPathStatus } from "@/features/audio-devices/components/audio-path-
 import { LabelSetupPanel } from "@/features/console/setup/components/label-setup-panel";
 import { Diagnostics } from "../setup/components/diagnostics";
 import { type ConsoleSetupTab, useConsoleStore } from "../stores/console-store";
+import "../setup/devices.css";
 
 export function ConsoleSetup() {
   const activeTab = useConsoleStore((store) => store.activeSetupTab);

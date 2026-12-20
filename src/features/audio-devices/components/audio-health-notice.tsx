@@ -1,10 +1,15 @@
 import { WarningIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { useState } from "react";
 
+import { menuRef } from "@/components/ui/actions/menu";
 import { useConsoleStore } from "@/features/console/stores/console-store";
+import { useFaderBankStore } from "@/features/fader-bank/stores/fader-bank-store";
 import { setInputDevice, setMonitorOutputDevice, setOutputDevice } from "@/services/api/devices";
+import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useAudioIoState } from "../hooks/use-audio-io-state";
 import { isProgramOutputRunning } from "../audio-state";
+import { recentFault } from "../diagnostics";
+import { useDiagnosticsStore } from "../stores/diagnostics-store";
 import { usePlaybackStatus } from "@/features/recording/hooks/use-playback-status";
 
 type Issue = {
@@ -14,13 +19,20 @@ type Issue = {
   detail: string;
 };
 
+function showSetup(tab: "engine" | "input" | "output") {
+  useFaderBankStore.getState().setExpanded(false);
+  useConsoleStore.setState({ activeMode: null, activeTab: "setup", activeSetupTab: tab });
+}
+
 export function AudioHealthNotice() {
   const { data, refetch, error } = useAudioIoState();
+  const meterStale = useEngineStore((s) => s.signalStale);
+  const unavailable = useDiagnosticsStore((s) => s.unavailable);
+  const warning = useDiagnosticsStore(recentFault);
   const { data: playback } = usePlaybackStatus();
-  const setActiveTab = useConsoleStore((store) => store.setActiveTab);
-  const setActiveSetupTab = useConsoleStore((store) => store.setActiveSetupTab);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [startupReviewed, setStartupReviewed] = useState(false);
 
   const issues: Issue[] = [];
   if (data) {
@@ -79,8 +91,8 @@ export function AudioHealthNotice() {
     .map((issue) => `${issue.key}:${issue.deviceId ?? "none"}:${issue.detail}`)
     .join("|");
 
-  if (!data)
-    return error ? (
+  if (!data || error || unavailable)
+    return error || unavailable ? (
       <div className="notice warning" role="status">
         Audio status unavailable
         <button type="button" onClick={() => void refetch()}>
@@ -90,34 +102,95 @@ export function AudioHealthNotice() {
     ) : (
       <span className="text-ink-muted">Checking audio paths…</span>
     );
+  if (
+    data.startup_warning &&
+    !startupReviewed &&
+    !playback?.active &&
+    !data.selected_input_device_id &&
+    !data.selected_output_device_id &&
+    !data.selected_monitor_device_id
+  ) {
+    return (
+      <div className="notice warning" role="alert">
+        <WarningIcon size={14} weight="fill" aria-hidden="true" />
+        <span
+          className="truncate"
+          title={`${data.startup_warning}. Check the mix and routing before selecting devices in Setup.`}
+        >
+          {data.startup_warning}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            useFaderBankStore.getState().setExpanded(false);
+            useConsoleStore.setState({
+              activeMode: null,
+              activeTab: "library",
+              activeLibraryTab: "profiles",
+            });
+            setStartupReviewed(true);
+          }}
+        >
+          Review profiles
+        </button>
+        <button
+          type="button"
+          data-keep-bank
+          aria-label="Dismiss startup warning"
+          onClick={() => setStartupReviewed(true)}
+        >
+          <XIcon size={13} />
+        </button>
+      </div>
+    );
+  }
   if (!issues.length) {
     return (
       <div className="audio-ready">
-        <span>{playback?.active ? "Playback input" : `${data.input_channels ?? 0} inputs`}</span>
-        <span>Program running</span>
-        {data.selected_monitor_device_id !== null && <span>Monitor running</span>}
+        {meterStale ? (
+          <div className="notice warning" role="alert">
+            <WarningIcon size={14} weight="fill" aria-hidden="true" />
+            <span className="truncate">Meters unavailable · Audio may still be running</span>
+          </div>
+        ) : (
+          <>
+            <span>
+              {playback?.active ? "Playback input" : `${data.input_channels ?? 0} inputs`}
+            </span>
+            <span>Program running</span>
+            {data.selected_monitor_device_id !== null && <span>Monitor running</span>}
+          </>
+        )}
         <button
           className="sample-rate-link"
+          ref={menuRef(() => ({
+            title: "Audio paths",
+            items: [
+              { label: "Audio diagnostics", run: () => showSetup("engine") },
+              { label: "Configure Input", run: () => showSetup("input") },
+              { label: "Configure outputs", run: () => showSetup("output") },
+            ],
+          }))}
           type="button"
-          title="Open audio diagnostics"
+          data-warning={warning}
+          title={warning ? "New audio interruption · Open diagnostics" : "Open audio diagnostics"}
           aria-label="Open audio diagnostics"
-          onClick={() =>
-            useConsoleStore.setState({
-              activeMode: null,
-              activeTab: "setup",
-              activeSetupTab: "engine",
-            })
-          }
+          aria-description={warning ? "New audio interruption" : undefined}
+          onClick={() => showSetup("engine")}
         >
-          {data.engine_sample_rate / 1000} kHz <b aria-hidden="true">›</b>
+          {data.engine_sample_rate / 1000} kHz
+          {warning ? (
+            <WarningIcon weight="fill" size={14} aria-hidden="true" />
+          ) : (
+            <b aria-hidden="true">›</b>
+          )}
         </button>
       </div>
     );
   }
   const retry = async (issue: Issue) => {
     if (!issue.deviceId) {
-      setActiveSetupTab(issue.key === "input" ? "input" : "output");
-      setActiveTab("setup");
+      showSetup(issue.key === "input" ? "input" : "output");
       return;
     }
     setRetrying(issue.key);

@@ -1,12 +1,8 @@
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import type { EffectKind, EffectSettings, Effects } from "@/features/engine/types";
-import {
-  describeCommandError,
-  useCommandStatusStore,
-} from "@/features/status/stores/command-status-store";
+import { reportMixWriteFailure } from "@/features/status/stores/command-status-store";
 import { setEffectSettings } from "@/services/api/effects";
-import { fetchEngineState } from "@/services/api/engine";
 import { areWritesPaused, writeLatest } from "@/services/latest-write";
 import { patchReverb } from "../reverb";
 import { names, patchTimeEffect, type EffectPatch } from "../rack";
@@ -18,7 +14,7 @@ function publish(kind: EffectKind, settings: Effects[EffectKind]) {
   if (store.state) store.setState({ ...store.state, [kind]: settings });
 }
 
-function updateSlot(kind: EffectKind, patch: EffectPatch) {
+export function updateSlot(kind: EffectKind, patch: EffectPatch) {
   if (areWritesPaused()) return;
   const state = useEngineStore.getState().state;
   if (!state?.[kind] || !state.buses.length) return;
@@ -38,18 +34,7 @@ function updateSlot(kind: EffectKind, patch: EffectPatch) {
       await setEffectSettings(effect);
       if (change === revisions[kind]) publish(kind, effect.settings);
     },
-    async (error) => {
-      const recoveryRevision = revisions[kind];
-      useCommandStatusStore.getState().show(names[kind] + " · " + describeCommandError(error));
-      try {
-        const authoritative = await fetchEngineState();
-        if (revisions[kind] === recoveryRevision) publish(kind, authoritative[kind]);
-      } catch (refreshError) {
-        useCommandStatusStore
-          .getState()
-          .show("Could not refresh " + kind + " · " + describeCommandError(refreshError));
-      }
-    },
+    (error) => reportMixWriteFailure(names[kind], error),
   );
 }
 

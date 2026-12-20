@@ -1,3 +1,5 @@
+import { sendMenu } from "@/features/actions/send-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { formatSendLevel } from "@/features/routing/send-level";
@@ -13,6 +15,8 @@ export function BusSendIndicators({ channelIndex }: { channelIndex: number }) {
         const name = `${bus.name} · ${send?.enabled ? formatSendLevel(send.level) : "Muted"}`;
         return (
           <button
+            ref={menuRef(() => sendMenu(channelIndex, bus.id))}
+            data-help="send"
             key={bus.id}
             type="button"
             title={name}

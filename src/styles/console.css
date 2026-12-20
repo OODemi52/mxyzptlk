@@ -201,6 +201,8 @@
 }
 #root .screen-button[data-lit="true"] {
   color: var(--lit);
+  background: #262933;
+  border-color: var(--lit);
   background: color-mix(in srgb, var(--lit) 13%, #121318);
   border-color: color-mix(in srgb, var(--lit) 48%, transparent);
 }
@@ -282,7 +284,7 @@ button.screen-block:hover,
   display: grid;
   height: 100%;
   gap: 0.5rem;
-  grid-template-rows: auto 1fr 1.12fr clamp(2.4rem, 11cqh, 3.8rem);
+  grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1.12fr) clamp(2.4rem, 11cqh, 3.8rem);
 }
 .signal-overview,
 .send-overview,
@@ -309,7 +311,7 @@ button.screen-block:hover,
 }
 .level-bar {
   display: grid;
-  grid-template-columns: 4.25rem minmax(0, 1fr) 4.25rem;
+  grid-template-columns: 4.25rem minmax(0, 1fr) 5.15rem;
   align-items: center;
   text-align: left;
   gap: 0.45rem;
@@ -321,6 +323,8 @@ button.screen-block:hover,
 .level-bar > span:last-child {
   text-align: right;
   font: 0.72rem var(--readout);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .level-bar small {
   font:
@@ -452,7 +456,7 @@ button.screen-block:hover,
   gap: 0.75rem;
 }
 .stereo-pair .level-bar {
-  grid-template-columns: 2.25rem 1fr 4.8rem;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 5.55rem;
 }
 .stereo-pair .level-lane {
   height: clamp(1.15rem, 7cqh, 2.6rem);
@@ -463,13 +467,25 @@ button.screen-block:hover,
 .stereo-scale {
   display: flex;
   justify-content: space-between;
-  margin: -0.25rem 5rem 0 2.35rem;
+  margin: -0.25rem 5.85rem 0 2.35rem;
   color: #a6aab6;
   font: 0.62rem var(--readout);
 }
 .limiter-status {
   display: grid;
   gap: 0.95rem;
+}
+.limiter-status .font-mono {
+  min-width: 8.5ch;
+  text-align: right;
+  white-space: nowrap;
+}
+.graph-overview .screen-caption span,
+.eq-readout span,
+.audio-ready span,
+.sample-rate-link {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .config-page {
   grid-template-rows: auto 1fr auto;
@@ -630,6 +646,7 @@ button.screen-block:hover,
   max-width: 100%;
   padding: 0.17rem 0.36rem;
   border-radius: 0.32rem;
+  background: #25242b;
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 .notice.warning {
@@ -659,7 +676,7 @@ button.screen-block:hover,
   color: #c2c3c9;
   pointer-events: none;
 }
-.audio-ready span::before {
+.audio-ready > span::before {
   content: "";
   display: inline-block;
   vertical-align: 0.1em;
@@ -755,28 +772,6 @@ button.screen-block:hover,
     font-size: 0.58rem !important;
   }
 }
-.label-toolbar input {
-  width: 100%;
-}
-#root .label-picker .button {
-  padding: 0;
-  font-size: 0.63rem !important;
-}
-@container (width < 28rem) {
-  .label-toolbar {
-    flex-direction: column;
-  }
-  .label-picker .icon-name {
-    display: none;
-  }
-  .label-toolbar input {
-    flex: none;
-  }
-  #root .label-picker .button {
-    font-size: 0.52rem !important;
-    height: 3.2rem;
-  }
-}
 @media (min-width: 1680px) and (min-height: 950px) {
   :root {
     --status-height: 2rem;
@@ -785,42 +780,138 @@ button.screen-block:hover,
 .screen-caption .normal-case {
   text-transform: none;
 }
-.strip-editor {
-  display: grid;
-  height: 100%;
-  gap: 0.65rem;
-  grid-template-columns: minmax(7.4rem, 30%) minmax(0, 1fr);
-}
-.strip-index {
-  display: grid;
-  grid-template-rows: 1.85fr 1fr;
-  gap: 0.6rem;
-}
-.strip-index button {
+
+.action-feedback {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #9be9be;
   min-width: 0;
-  border-radius: 3px;
-  border: 1px solid var(--edge);
-  border-bottom-width: 2px;
-  background: var(--surface);
-  color: #c3c7d0;
-  font-size: 0.67rem;
-  font-weight: 550;
+  max-width: 26rem;
+  white-space: nowrap;
 }
-.strip-index button[aria-pressed="true"] {
-  color: var(--accent);
-  background: #3c3120;
-  outline: 1px solid var(--accent);
+.action-feedback svg {
+  flex: none;
 }
-.strip-index button:hover {
-  background-color: #373a43;
+.mixer-notices .action-feedback {
+  flex: 0 1 auto;
 }
-@container (width < 25rem) {
-  #root .strip-editor .card {
-    padding: 0.35rem;
+.mixer-notices .audio-ready {
+  flex-shrink: 0;
+}
+@media (width < 1640px) {
+  .mixer-notices .notice ~ .action-feedback {
+    display: none;
+  }
+  .mixer-notices .audio-ready:has(~ .action-feedback) span {
+    display: none;
+  }
+}
+
+.signal-path,
+.signal-path > div,
+.signal-path button {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+}
+.signal-path > div {
+  flex: 1 1 0;
+}
+.signal-path > div:first-child {
+  flex: 0.95;
+}
+.signal-path > div:last-child {
+  flex: 1.13;
+}
+.signal-path svg {
+  color: #757b88;
+  flex: none;
+}
+.signal-path button {
+  justify-content: center;
+  flex: 1;
+  position: relative;
+  padding: 0.3rem 0.08rem;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #b9bec8;
+  background: #1a1c22;
+  border: 1px solid #ffffff0f;
+  border-radius: 0.34rem;
+  cursor: pointer;
+  line-height: 1.3;
+}
+.signal-path i {
+  display: inline-block;
+  width: 0.36rem;
+  height: 0.36rem;
+  border-radius: 100%;
+  background: #565b63;
+}
+.signal-path button[data-active="true"] {
+  color: #e1e6ed;
+}
+.signal-path button[data-active="true"] i {
+  background: #77d6af;
+}
+.signal-path button[data-warn="true"] {
+  color: #ffae98;
+}
+.signal-path button[data-warn="true"] i {
+  background: #ff896a;
+}
+.signal-path button:hover,
+.signal-path button:focus-visible {
+  border-color: #ffcb7580;
+  background: #36312b;
+  color: #ffcb75;
+}
+.config-source,
+.config-levels {
+  display: grid;
+  gap: 0.65rem;
+}
+.config-levels {
+  gap: 0.44rem;
+}
+.limiter-status .font-mono {
+  min-width: 5.6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.screen-caption > span:not(.truncate):last-child {
+  font-variant-numeric: tabular-nums;
+}
+@container (width < 29rem) {
+  .signal-path,
+  .signal-path > div,
+  .signal-path button {
+    gap: 0.18rem;
+  }
+  .signal-path button {
+    font-size: 0.62rem;
+    padding-block: 0.24rem;
+  }
+  .signal-path svg {
+    width: 0.46rem;
+  }
+  .signal-path > div:nth-child(3) {
+    flex: 0.8;
+  }
+  .signal-path > div:last-child {
+    flex: 1.25;
+  }
+  .strip-overview {
     gap: 0.35rem;
   }
-  #root .label-picker .button {
-    font-size: 0.5rem !important;
-    height: 3rem;
+  .config-source {
+    gap: 0.46rem;
+  }
+  .signal-overview {
+    padding-block: 0.45rem;
   }
 }

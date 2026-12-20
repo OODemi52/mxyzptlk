@@ -121,6 +121,7 @@ export function CompressorPanel() {
     <div className="control-deck">
       <div className="encoder-bank">
         <InputGainKnob
+          control="compThreshold"
           editable
           value={compressor.compressor_threshold_db}
           min={THRESHOLD_MIN}
@@ -132,6 +133,7 @@ export function CompressorPanel() {
           onChange={setThreshold}
         />
         <InputGainKnob
+          control="compRatio"
           editable
           value={compressor.compressor_ratio}
           min={RATIO_MIN}
@@ -143,6 +145,7 @@ export function CompressorPanel() {
           onChange={setRatio}
         />
         <InputGainKnob
+          control="compAttack"
           editable
           value={compressor.compressor_attack_ms}
           min={ATTACK_MIN}
@@ -154,6 +157,7 @@ export function CompressorPanel() {
           onChange={setAttack}
         />
         <InputGainKnob
+          control="compRelease"
           editable
           value={compressor.compressor_release_ms}
           min={RELEASE_MIN}
@@ -165,6 +169,7 @@ export function CompressorPanel() {
           onChange={setRelease}
         />
         <InputGainKnob
+          control="makeup"
           editable
           value={compressor.compressor_makeup_db}
           min={MAKEUP_MIN}
@@ -176,6 +181,7 @@ export function CompressorPanel() {
           onChange={setMakeup}
         />
         <InputGainKnob
+          control="knee"
           editable
           value={compressor.compressor_knee_db}
           min={KNEE_MIN}
@@ -187,6 +193,7 @@ export function CompressorPanel() {
           onChange={setKnee}
         />
         <InputGainKnob
+          control="compDetector"
           editable
           value={compressor.compressor_sidechain_hpf_hz}
           min={SC_HPF_MIN}

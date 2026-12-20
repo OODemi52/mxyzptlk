@@ -10,10 +10,13 @@ export function useMuteGroupsSync() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["mute-groups-snapshot"],
     queryFn: fetchMuteGroupsSnapshot,
+    staleTime: Infinity,
   });
 
   useEffect(() => {
-    if (data) {
+    // Bootstrap only. A delayed query effect must never replay a cached
+    // snapshot over a newer control edit or a transaction's fresh read.
+    if (data && !useMuteGroupsStore.getState().snapshot) {
       setSnapshot(data);
     }
   }, [data, setSnapshot]);

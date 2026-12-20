@@ -8,7 +8,13 @@ function trace(y: (t: number) => number) {
   ).join("");
 }
 
-export function EffectPlot({ settings: p }: { settings: Effects[EffectKind] }) {
+export function EffectPlot({
+  settings: p,
+  compact = false,
+}: {
+  settings: Effects[EffectKind];
+  compact?: boolean;
+}) {
   let plot;
   let seconds = 4;
   let label;
@@ -36,6 +42,7 @@ export function EffectPlot({ settings: p }: { settings: Effects[EffectKind] }) {
     );
   } else if ("time_ms" in p) {
     label = "Echo pattern";
+    const bar = compact ? Math.min(10, p.time_ms * 0.05) : 3;
     plot = Array.from({ length: Math.floor(4000 / p.time_ms) }, (_, i) => {
       const level = 88 * Math.pow(p.feedback, i / 2);
       if (level < 1) return null;
@@ -45,8 +52,8 @@ export function EffectPlot({ settings: p }: { settings: Effects[EffectKind] }) {
       const right = (level * (1 - width)) / 2;
       return (
         <g key={i} transform={"translate(" + x + " 96)"}>
-          <rect x="-3.5" y={-left} width="3" height={left} rx="1" fill="var(--fx-a)" />
-          <rect x="0" y={-right} width="3" height={right} rx="1" fill="var(--fx-b)" />
+          <rect x={-bar - 0.5} y={-left} width={bar} height={left} rx="1" fill="var(--fx-a)" />
+          <rect x="0" y={-right} width={bar} height={right} rx="1" fill="var(--fx-b)" />
         </g>
       );
     });
@@ -62,17 +69,19 @@ export function EffectPlot({ settings: p }: { settings: Effects[EffectKind] }) {
   }
   return (
     <div className="fx-plot" role="img" aria-label={label + " over " + seconds + " seconds"}>
-      <div className="fx-legend">
-        <span>{label}</span>
-        <span>
-          <i />
-          {"decay_seconds" in p ? "Full range" : "Left"}
-        </span>
-        <span>
-          <i />
-          {"decay_seconds" in p ? "Highs" : "Right"}
-        </span>
-      </div>
+      {!compact && (
+        <div className="fx-legend">
+          <span>{label}</span>
+          <span>
+            <i />
+            {"decay_seconds" in p ? "Full range" : "Left"}
+          </span>
+          <span>
+            <i />
+            {"decay_seconds" in p ? "Highs" : "Right"}
+          </span>
+        </div>
+      )}
       <div className="relative min-h-0">
         <svg
           className="absolute inset-0"
@@ -80,20 +89,24 @@ export function EffectPlot({ settings: p }: { settings: Effects[EffectKind] }) {
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <defs>
-            <linearGradient id="fx-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop stopColor="var(--fx-a)" stopOpacity=".42" />
-              <stop offset="1" stopColor="var(--fx-a)" stopOpacity=".04" />
-            </linearGradient>
-          </defs>
+          {"decay_seconds" in p && (
+            <defs>
+              <linearGradient id="fx-fill" x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor="var(--fx-a)" stopOpacity=".42" />
+                <stop offset="1" stopColor="var(--fx-a)" stopOpacity=".04" />
+              </linearGradient>
+            </defs>
+          )}
           {plot}
         </svg>
       </div>
-      <div className="fx-axis">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i}>{(i * seconds) / 4} s</span>
-        ))}
-      </div>
+      {!compact && (
+        <div className="fx-axis">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i}>{(i * seconds) / 4} s</span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

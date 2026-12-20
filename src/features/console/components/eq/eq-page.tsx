@@ -1,3 +1,5 @@
+import { eqBandMenu, processorMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { PowerIcon, WaveformIcon } from "@phosphor-icons/react/dist/ssr";
 import { useEqUiStore } from "@/features/eq/stores/eq-ui-store";
 import { useEqTarget } from "@/features/eq/hooks/use-eq-target";
@@ -13,7 +15,7 @@ export function EqPage() {
   const selected = Math.min(selectedBandIndex, target.bands.length - 1);
   const current = target.bands[selected];
   return (
-    <div className="eq-page">
+    <div className="eq-page" ref={menuRef(() => processorMenu(target, "eq"))}>
       <div className="eq-readout">
         <strong style={{ color: BAND_COLORS[selected] }}>{BAND_LABELS[selected]}</strong>
         <span>{Math.round(current.frequency_hz)} Hz</span>
@@ -39,6 +41,7 @@ export function EqPage() {
           <div
             key={i}
             className="eq-band"
+            ref={menuRef(() => eqBandMenu(target, i))}
             style={{ color: BAND_COLORS[i] }}
             data-selected={selected === i}
           >

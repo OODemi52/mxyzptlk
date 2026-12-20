@@ -1,3 +1,5 @@
+import { processorMenu } from "@/features/actions/processing-menu";
+import { menuRef } from "@/components/ui/actions/menu";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { EqCurve } from "@/features/eq/components/eq-curve";
@@ -8,10 +10,11 @@ import { StagePlaceholder } from "./stage-placeholder";
 
 export function EqHomeOverview({ target }: { target: ProcessingTarget }) {
   const bands = useEngineStore((s) => getProcessingStrip(s.state, target)?.eq_bands);
-  if (!bands) return <StagePlaceholder label="EQ" className="h-full w-full" />;
+  if (!bands || !target) return <StagePlaceholder label="EQ" className="h-full w-full" />;
   const active = bands.filter((b) => b.enabled).length;
   return (
     <button
+      ref={menuRef(() => processorMenu(target, "eq"))}
       type="button"
       className="screen-block graph-overview"
       onClick={() => useConsoleStore.getState().setActiveHomeTab("eq")}

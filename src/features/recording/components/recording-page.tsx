@@ -3,7 +3,10 @@ import { Button, Card } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useAudioIoState } from "@/features/audio-devices/hooks/use-audio-io-state";
-import { describeCommandError, useCommandStatusStore } from "@/features/status/stores/command-status-store";
+import {
+  describeCommandError,
+  useCommandStatusStore,
+} from "@/features/status/stores/command-status-store";
 import { startRecording, stopRecording } from "@/services/api/recording";
 import { recordingDuration, recordingLabel, recordingSize } from "../format";
 import {
@@ -32,11 +35,17 @@ export function RecordingPage() {
   const [folderInput, setFolderInput] = useState(folder ?? "");
   const busyRef = useRef(false);
   const active = !!(status?.recording || status?.finishing);
-  const inputReady = audio?.input_status === "running" && !!audio.selected_input_device_id && inputChannels > 0 && inputChannels <= 64;
+  const inputReady =
+    audio?.input_status === "running" &&
+    !!audio.selected_input_device_id &&
+    inputChannels > 0 &&
+    inputChannels <= 64;
+  const recordingRate =
+    active || status?.session_path ? status.sample_rate : audio?.input_sample_rate;
+  const recordingChannels = active || status?.session_path ? status.channels : inputChannels;
   const mutation = useMutation({
-    mutationFn: (action: RecordingAction) => action.kind === "start"
-      ? startRecording(action.name, action.folder)
-      : stopRecording(),
+    mutationFn: (action: RecordingAction) =>
+      action.kind === "start" ? startRecording(action.name, action.folder) : stopRecording(),
     onSuccess: async (next) => {
       await client.cancelQueries({ queryKey: RECORDING_STATUS_KEY, exact: true });
       client.setQueryData(RECORDING_STATUS_KEY, next);
@@ -73,15 +82,15 @@ export function RecordingPage() {
     <Card className="flex h-full min-h-0 w-full flex-col gap-3 overflow-auto bg-white/5 p-3">
       <div className="flex shrink-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-[0.22em] text-ink">
+          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-ink">
             Multitrack recording
           </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Inputs before processing and faders.
-          </p>
+          <p className="mt-1 text-xs text-ink-muted">Inputs before processing and faders.</p>
         </div>
-        <div className="shrink-0 text-right">
-          <div className={`text-xs font-semibold ${status?.error ? "text-amber-300" : active ? "text-red-300" : "text-ink"}`}>
+        <div className="max-w-[48%] shrink-0 text-right">
+          <div
+            className={`text-xs font-semibold ${status?.error ? "text-amber-300" : active ? "text-red-300" : "text-ink"}`}
+          >
             {isLoading ? "Checking recorder…" : recordingLabel(status)}
           </div>
           <div className="mt-1 text-lg font-semibold tabular-nums text-ink">
@@ -94,7 +103,7 @@ export function RecordingPage() {
         <label className="grid min-w-0 gap-1 text-[0.65rem] text-ink-muted">
           Session name
           <input
-            value={active ? status?.name ?? name : name}
+            value={active ? (status?.name ?? name) : name}
             maxLength={64}
             disabled={active || mutation.isPending}
             className="h-9 min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-sm text-ink outline-none focus:border-amber-300/70 focus:ring-2 focus:ring-amber-300/20 disabled:opacity-60"
@@ -103,16 +112,27 @@ export function RecordingPage() {
         </label>
         {active ? (
           <Button
-            size="sm" className="h-9 bg-red-500 font-semibold text-white"
+            size="sm"
+            className="h-9 bg-red-700 font-semibold text-white"
             isDisabled={mutation.isPending || status?.finishing}
-            onPress={() => { void run({ kind: "stop" }); }}
+            onPress={() => {
+              void run({ kind: "stop" });
+            }}
           >
             {status?.finishing ? "Finishing…" : "Stop recording"}
           </Button>
         ) : (
           <Button
-            size="sm" className="h-9 bg-red-500 font-semibold text-white"
-            isDisabled={mutation.isPending || !status || !playback || !!playbackError || !inputReady || !name.trim()}
+            size="sm"
+            className="h-9 bg-red-700 font-semibold text-white"
+            isDisabled={
+              mutation.isPending ||
+              !status ||
+              !playback ||
+              !!playbackError ||
+              !inputReady ||
+              !name.trim()
+            }
             onPress={() => {
               const nextFolder = folderInput.trim() || null;
               setFolder(nextFolder);
@@ -123,12 +143,13 @@ export function RecordingPage() {
           </Button>
         )}
         <label className="grid min-w-0 gap-1 text-[0.65rem] text-ink-muted">
-          Existing recording folder · leave blank for the default
+          Existing folder · blank for default
           <input
             value={folderInput}
             placeholder={status?.default_folder ?? "Default recording folder"}
+            title={folderInput || status?.default_folder}
             disabled={active || mutation.isPending}
-            className="h-9 min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-xs text-ink outline-none placeholder:text-zinc-600 focus:border-amber-300/70 focus:ring-2 focus:ring-amber-300/20 disabled:opacity-60"
+            className="h-9 min-w-0 rounded-md border border-zinc-700 bg-zinc-950 px-3 text-xs text-ink outline-none placeholder:text-zinc-400 focus:border-amber-300/70 focus:ring-2 focus:ring-amber-300/20 disabled:opacity-60"
             onChange={(event) => setFolderInput(event.target.value)}
             onBlur={() => setFolder(folderInput.trim() || null)}
             onKeyDown={(event) => {
@@ -137,7 +158,9 @@ export function RecordingPage() {
           />
         </label>
         <Button
-          size="sm" variant="outline" className="h-9"
+          size="sm"
+          variant="outline"
+          className="h-9"
           isDisabled={active || mutation.isPending}
           onPress={() => setFolder(folderInput.trim() || null)}
         >
@@ -148,20 +171,36 @@ export function RecordingPage() {
       <div className="shrink-0 text-[0.65rem] text-ink-muted">
         {active || status?.session_path ? (
           <span>
-            {status.channels} tracks · {(status.sample_rate / 1000).toFixed(1)} kHz · {recordingSize(status.frames, status.channels)} audio (estimated)
+            {status.channels} tracks · {(status.sample_rate / 1000).toFixed(1)} kHz ·{" "}
+            {recordingSize(status.frames, status.channels)} audio (estimated)
           </span>
         ) : inputReady ? (
           <span>
             {inputChannels} input tracks · {((audio?.input_sample_rate ?? 0) / 1000).toFixed(1)} kHz
           </span>
         ) : (
-          <span className="text-amber-200">Choose a running X32 input in Setup before recording. Program output is not required.</span>
+          <span className="text-amber-200">
+            Choose a running X32 input in Setup before recording. Program output is not required.
+          </span>
         )}
-        <span className="ml-2">32 tracks at 48 kHz use about 22 GB per hour. Check free space before a service.</span>
+        <span className="block">
+          {recordingRate && (inputReady || active)
+            ? `About ${recordingSize(recordingRate * 3600, recordingChannels)} per hour. `
+            : ""}
+          Check free space before a service.
+        </span>
       </div>
 
-      {error && <p className="shrink-0 break-words text-xs text-red-300" role="alert">{error}</p>}
-      {playbackError && <p className="shrink-0 break-words text-xs text-red-300" role="alert">{playbackError.message}</p>}
+      {error && (
+        <p className="shrink-0 break-words text-xs text-red-300" role="alert">
+          {error}
+        </p>
+      )}
+      {playbackError && (
+        <p className="shrink-0 break-words text-xs text-red-300" role="alert">
+          {playbackError.message}
+        </p>
+      )}
       <ExportControls canExport={false} />
       <RecordingSessions folder={folder} />
     </Card>

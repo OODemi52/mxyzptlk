@@ -3,7 +3,9 @@ import test from "node:test";
 
 import { loadModule } from "./helpers/load-module.mjs";
 
-const { getInspectorContext } = await loadModule(new URL("../src/features/inspector/context.ts", import.meta.url));
+const { getInspectorContext } = await loadModule(
+  new URL("../src/features/inspector/context.ts", import.meta.url),
+);
 
 test("console modes override the tab beneath them", () => {
   assert.equal(getInspectorContext("home", "utility", "eq", "channel"), "recording");
@@ -38,7 +40,10 @@ test("effects controls follow the rack regardless of the selected strip", () => 
 });
 
 test("unrelated console pages do not leave stale EQ controls visible", () => {
-  for (const tab of ["meters", "setup", "library"]) {
+  for (const kind of ["channel", "bus", "master"]) {
+    assert.equal(getInspectorContext("meters", null, "eq", kind), "mix");
+  }
+  for (const tab of ["setup", "library"]) {
     assert.equal(getInspectorContext(tab, null, "eq", "channel"), "monitor");
   }
 });

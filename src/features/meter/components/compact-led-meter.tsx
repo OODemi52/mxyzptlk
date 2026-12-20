@@ -1,16 +1,14 @@
 import { AppTooltip } from "@/components/ui/app-tooltip";
 import { MeterLedStack } from "./meter-led-stack";
 import type { MeterPalette } from "../types/meter";
-import { useSampledValue } from "../hooks/use-sampled-value";
+import { MeterReadout } from "./meter-readout";
 import { useState } from "react";
 import {
   clamp01,
   dbToIndex,
   dbToLitCount,
   defaultClipDb,
-  defaultPalette,
   defaultWarnDb,
-  getZoneForDb,
   maxDb,
   minDb,
   toDb,
@@ -73,11 +71,7 @@ export function CompactLedMeter({
   const levelDbQuantized = quantizeDb(levelDb, stepDb, min, max);
   const peakDbQuantized = quantizeDb(peakDb, stepDb, min, max);
   const litCount = dbToLitCount(levelDbQuantized, ledCount, min, max);
-  const peakIndex =
-    peak <= 0 ? -1 : dbToIndex(peakDbQuantized, ledCount, min, max);
-  const sampledRmsDb = useSampledValue(rmsDb, tooltipSampleMs);
-  const tooltipZone = getZoneForDb(sampledRmsDb, warnDb, clipDb);
-  const tooltipColor = defaultPalette[tooltipZone].fill;
+  const peakIndex = peak <= 0 ? -1 : dbToIndex(peakDbQuantized, ledCount, min, max);
   const [isHovered, setIsHovered] = useState(false);
 
   const meter = (
@@ -109,9 +103,13 @@ export function CompactLedMeter({
   const tooltip = (
     <AppTooltip
       content={
-        <span style={{ color: tooltipColor }}>
-          {sampledRmsDb.toFixed(1)} dB
-        </span>
+        <MeterReadout
+          rmsDb={rmsDb}
+          warnDb={warnDb}
+          clipDb={clipDb}
+          sampleMs={tooltipSampleMs}
+          unit="dB"
+        />
       }
       delay={tooltipOnlyOnHover ? 0 : 120}
       closeDelay={80}
@@ -126,10 +124,7 @@ export function CompactLedMeter({
   }
 
   return (
-    <div
-      onPointerEnter={() => setIsHovered(true)}
-      onPointerLeave={() => setIsHovered(false)}
-    >
+    <div onPointerEnter={() => setIsHovered(true)} onPointerLeave={() => setIsHovered(false)}>
       {tooltip}
     </div>
   );

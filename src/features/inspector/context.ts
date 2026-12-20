@@ -1,8 +1,4 @@
-import type {
-  ConsoleHomeTab,
-  ConsoleMode,
-  ConsoleTab,
-} from "../console/stores/console-store";
+import type { ConsoleHomeTab, ConsoleMode, ConsoleTab } from "../console/stores/console-store";
 import type { SelectionTarget } from "../selection/stores/selection-store";
 
 export type InspectorContext =
@@ -27,6 +23,7 @@ export function getInspectorContext(
   if (mode === "mute-groups") return "mute-groups";
   if (mode === "utility") return "recording";
   if (tab === "effects") return "effects";
+  if (tab === "meters") return "mix";
   if (tab === "routing") return target === "channel" ? "input" : "mix";
   if (tab !== "home") return "monitor";
   if (target === "master") return "mix";

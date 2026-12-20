@@ -2,7 +2,7 @@ import { InputGainKnob } from "@/components/ui/knob/knob";
 import { LedButton } from "@/components/ui/button/led-button";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
 import { useSelectionStore } from "@/features/selection/stores/selection-store";
-import { useRoutingStore } from "@/features/routing/stores/routing-store";
+import { enterSends, exitSends } from "@/features/routing/sends-on-faders";
 import { useSendOnFader } from "@/features/routing/hooks/use-send-on-fader";
 import { cn } from "@/lib/cn";
 import {
@@ -15,28 +15,19 @@ import { FaderGainSlider } from "../../fader/components/fader-gain-slider";
 import { StripScribbleLabel } from "../../fader/components/strip-scribble-label";
 
 function MasterLimiterControl() {
-  const thresholdDb = useEngineStore(
-    (store) => store.state?.master_limiter_threshold_db ?? -0.2,
-  );
-  const setThresholdDb = useEngineStore(
-    (store) => store.setMasterLimiterThresholdDb,
-  );
+  const thresholdDb = useEngineStore((store) => store.state?.master_limiter_threshold_db ?? -1);
+  const setThresholdDb = useEngineStore((store) => store.setMasterLimiterThresholdDb);
 
   return (
     <InputGainKnob
+      control="ceiling"
+      detail="Main LR"
       value={thresholdDb}
       min={-18}
       max={0}
-      step={0.5}
+      step={0.1}
       label="Limit"
-      valueDisplay={(value) =>
-        value >= -0.05 ? "Off" : `${value.toFixed(1)} dB`
-      }
-      valueAriaDisplay={(value) =>
-        value >= -0.05
-          ? "Limiter off"
-          : `Limiter threshold ${value.toFixed(1)} decibels`
-      }
+      valueAriaDisplay={(value) => `Limiter threshold ${value.toFixed(1)} decibels`}
       onChange={setThresholdDb}
     />
   );
@@ -44,9 +35,6 @@ function MasterLimiterControl() {
 
 function MasterSendsOnFaderButton() {
   const { active, canActivate } = useSendOnFader();
-  const setSendsOnFaderActive = useRoutingStore(
-    (store) => store.setSendsOnFaderActive,
-  );
 
   return (
     <LedButton
@@ -58,13 +46,15 @@ function MasterSendsOnFaderButton() {
       size="sm"
       className={cn(
         "h-10 w-10 min-w-0 px-0 text-[0.4rem] font-semibold uppercase tracking-[0.08em] leading-[1.05]",
-        active ? "animate-led-blink text-white" : "bg-white/5 text-ink",
+        active ? "text-black" : "bg-white/5 text-ink",
       )}
       isDisabled={!canActivate}
-      onPress={() => setSendsOnFaderActive(!active)}
+      data-help="sendsOnFader"
+      aria-label={active ? "Exit sends on faders" : "Sends on faders"}
+      onPress={() => (active ? exitSends() : enterSends())}
     >
       <span className="whitespace-pre-line text-center">
-        Sends{"\n"}On{"\n"}Fader
+        {active ? "Exit\nSends" : "Sends\nOn\nFader"}
       </span>
     </LedButton>
   );
@@ -74,9 +64,7 @@ function MasterClearSoloButton() {
   const hasSolo = useEngineStore((store) => {
     const channels = store.state?.channels ?? [];
     const buses = store.state?.buses ?? [];
-    return (
-      channels.some((channel) => channel.solo) || buses.some((bus) => bus.solo)
-    );
+    return channels.some((channel) => channel.solo) || buses.some((bus) => bus.solo);
   });
   const clearSolos = useEngineStore((store) => store.clearSolos);
 
@@ -103,11 +91,7 @@ function MasterClearSoloButton() {
 function MasterLabel() {
   return (
     <div className="pointer-events-none">
-      <StripScribbleLabel
-        name="Main LR"
-        color="Yellow"
-        icon="Speaker"
-      />
+      <StripScribbleLabel name="Main LR" color="Yellow" icon="Speaker" />
     </div>
   );
 }
@@ -148,14 +132,13 @@ function MasterFader() {
 
 export function MasterStrip() {
   const selectedTarget = useSelectionStore((store) => store.selectedTarget);
-  const setSelectedTarget = useSelectionStore(
-    (store) => store.setSelectedTarget,
-  );
+  const setSelectedTarget = useSelectionStore((store) => store.setSelectedTarget);
   const isSelected = selectedTarget.kind === "master";
 
   return (
     <div className="h-full">
       <FaderStrip
+        target={{ kind: "master" }}
         isDisabled={false}
         isSelected={isSelected}
         onSelect={() => setSelectedTarget({ kind: "master" })}

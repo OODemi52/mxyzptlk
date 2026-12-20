@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from "react";
 
 import type { SelectionTarget } from "@/features/selection/stores/selection-store";
-import { bankSize, getBankCount } from "../../utils/bank";
+import { bankWindow } from "../../utils/bank";
+import { useFaderBankStore } from "../../stores/fader-bank-store";
 
 type BankTargetKind = Extract<SelectionTarget["kind"], "channel" | "bus">;
 
@@ -22,14 +23,15 @@ export function useBankIndex({
   setSelectedTarget,
   targetKind,
 }: UseBankIndexParams) {
-  const bankCount = getBankCount(totalItems);
+  const expanded = useFaderBankStore((s) => s.expanded);
+  const bank = useMemo(
+    () => bankWindow(totalItems, bankIndex, expanded),
+    [totalItems, bankIndex, expanded],
+  );
 
   useEffect(() => {
-    const nextIndex = Math.min(bankIndex, bankCount - 1);
-    if (nextIndex !== bankIndex) {
-      setBankIndex(nextIndex);
-    }
-  }, [bankCount, bankIndex, setBankIndex]);
+    if (bank.storedIndex !== bankIndex) setBankIndex(bank.storedIndex);
+  }, [bank, bankIndex, setBankIndex]);
 
   useEffect(() => {
     if (totalItems === 0) {
@@ -43,26 +45,9 @@ export function useBankIndex({
     }
   }, [selectedTarget, setSelectedTarget, targetKind, totalItems]);
 
-  const visibleIndices = useMemo(() => {
-    if (totalItems === 0) {
-      return [] as number[];
-    }
-    const startIndex = bankIndex * bankSize;
-    const endIndex = Math.min(totalItems, startIndex + bankSize);
-    const count = endIndex - startIndex;
-    const indices: number[] = [];
-    for (let offset = 0; offset < count; offset += 1) {
-      indices.push(startIndex + offset);
-    }
-    return indices;
-  }, [bankIndex, totalItems]);
-
   return {
-    bankIndex,
-    bankCount,
-    bankSize,
+    ...bank,
     totalItems,
-    visibleIndices,
-    setBankIndex,
+    setBankIndex: (index: number) => setBankIndex(bank.storedPage(index)),
   };
 }

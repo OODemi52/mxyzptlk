@@ -2,14 +2,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./helpers/load-module.mjs";
 
-const { matchesPreset, patchTimeEffect, presets, tapInterval } = await loadModule(
-  new URL("../src/features/effects/rack.ts", import.meta.url),
-);
+const { describeTone, matchesPreset, patchTimeEffect, presets, returnState, tapInterval } =
+  await loadModule(new URL("../src/features/effects/rack.ts", import.meta.url));
 
 const mix = {
-  delay: { bus_index: 14, enabled: true, time_ms: 422, feedback: 0.15, width: 0.8, return_gain_db: -30 },
-  chorus: { bus_index: 13, enabled: true, rate_hz: 0.2, depth_ms: 1.2, width: 0.9, return_gain_db: -21 },
+  delay: {
+    bus_index: 14,
+    enabled: true,
+    time_ms: 422,
+    feedback: 0.15,
+    width: 0.8,
+    return_gain_db: -30,
+  },
+  chorus: {
+    bus_index: 13,
+    enabled: true,
+    rate_hz: 0.2,
+    depth_ms: 1.2,
+    width: 0.9,
+    return_gain_db: -21,
+  },
 };
+
+test("FX rack state separates bypass, setup and a blocked direct bus", () => {
+  for (const kind of ["reverb", "delay", "chorus"]) {
+    assert.equal(returnState(kind, false, false), "bypassed");
+    assert.equal(returnState(kind, false, true), "setup");
+    assert.equal(returnState(kind, true, false), "on");
+    // A legacy reverb remains audible until explicitly bypassed.
+    assert.equal(returnState(kind, true, true), kind === "reverb" ? "on" : "blocked");
+  }
+});
+
+test("rack readouts describe the real decay, echo and modulation controls", () => {
+  assert.deepEqual(describeTone({ decay_seconds: 1.8, damping: 0.55 }), {
+    primary: "1.8 s",
+    secondary: "55% damping",
+  });
+  assert.deepEqual(describeTone(mix.delay), { primary: "422 ms", secondary: "15% feedback" });
+  assert.deepEqual(describeTone(mix.chorus), { primary: "0.20 Hz", secondary: "1.2 ms depth" });
+});
 
 test("preset recall leaves routing, gain and enablement with the operator", () => {
   for (const [slot, programs] of Object.entries(presets)) {

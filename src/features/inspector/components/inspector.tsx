@@ -1,10 +1,19 @@
+import { ControlScope } from "@/components/ui/knob/context";
+import { menuRef, openMenu } from "@/components/ui/actions/menu";
+import { selectionActions } from "@/features/actions/utility-menu";
+import { useMonitorPicker } from "@/features/audio-devices/components/use-monitor-picker";
+import { TipToggle } from "@/features/help/control-tips";
 import { EffectControls } from "@/features/effects/components/effect-controls";
 import { names } from "@/features/effects/rack";
 import { useConsoleStore } from "@/features/console/stores/console-store";
 import { useState, type ReactNode } from "react";
 import { useConsole } from "@/features/console/hooks/use-console";
 import { CompressorPanel } from "@/features/compressor/components/compressor-panel";
-import { HeadphonesIcon, SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr";
+import {
+  DotsThreeIcon,
+  HeadphonesIcon,
+  SlidersHorizontalIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { useRoutingStore } from "@/features/routing/stores/routing-store";
 import { getResolvedSelectionIdentity } from "@/features/routing/strip-identity";
 import { LedButton } from "@/components/ui/button/led-button";
@@ -64,6 +73,15 @@ function InspectorDetail({ context }: { context: InspectorContext }) {
   const monitoring = context === "recording" || context === "monitor";
   const stripContext = !monitoring && context !== "mute-groups" && context !== "effects";
 
+  const scope =
+    listen || monitoring
+      ? "Monitor"
+      : stripContext
+        ? identity.secondaryLabel + " · " + identity.name
+        : title;
+  const { build: monitorActions } = useMonitorPicker();
+  const actions = listen || monitoring ? monitorActions : selectionActions;
+
   let detailContent: ReactNode;
 
   if (listen || monitoring) {
@@ -88,7 +106,10 @@ function InspectorDetail({ context }: { context: InspectorContext }) {
 
   return (
     <div className="inspector-detail">
-      <div className="inspector-heading">
+      <div
+        className="inspector-heading"
+        ref={context !== "mute-groups" || listen ? menuRef(actions) : undefined}
+      >
         <SlidersHorizontalIcon size={18} weight="bold" />
         <h2>{listen ? "Monitor" : title}</h2>
         {stripContext && !listen && (
@@ -97,16 +118,30 @@ function InspectorDetail({ context }: { context: InspectorContext }) {
             <strong className="truncate">{identity.name}</strong>
           </>
         )}
+        <TipToggle />
+        {(listen || context !== "mute-groups") && (
+          <button
+            type="button"
+            className="inspector-actions"
+            aria-label="Inspector actions"
+            aria-haspopup="menu"
+            title="Actions for this section · Shift F10"
+            onClick={(event) => openMenu(actions(), event.currentTarget)}
+          >
+            <DotsThreeIcon size={17} weight="bold" />
+          </button>
+        )}
         {!monitoring && (
           <LedButton
             led="amber"
             isLit={listen}
             isToggle
             size="sm"
-            className="ml-auto h-7 shrink-0 px-3"
+            className="h-7 shrink-0 px-3"
+            title={listen ? "Back to " + title : "Monitor"}
             onPress={() => setListen(!listen)}
           >
-            <HeadphonesIcon size={14} /> {listen ? "Back to " + title : "Monitor"}
+            <HeadphonesIcon size={14} /> {listen ? "Back" : "Monitor"}
           </LedButton>
         )}
       </div>
@@ -114,7 +149,7 @@ function InspectorDetail({ context }: { context: InspectorContext }) {
         className="inspector-body"
         key={stripContext ? target.kind + ("index" in target ? target.index : "") : context}
       >
-        {detailContent}
+        <ControlScope value={scope}>{detailContent}</ControlScope>
       </div>
     </div>
   );

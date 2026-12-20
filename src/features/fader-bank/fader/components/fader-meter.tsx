@@ -1,205 +1,117 @@
+import { type ReactNode, useState } from "react";
+
 import { AppTooltip } from "@/components/ui/app-tooltip";
-import { useSampledValue } from "../../../meter/hooks/use-sampled-value";
-import { useState } from "react";
-import {
-  clamp01,
-  defaultClipDb,
-  defaultWarnDb,
-  getZoneForDb,
-  toDb,
-} from "../../../meter/utils/utils";
-
-export type FaderMeterSegment = {
-  key: string;
-  label: string;
-  threshold?: number;
-  tone?: "ok" | "warn" | "clip";
-};
-
-export const levelMeterSegments: FaderMeterSegment[] = [
-  { key: "gate", label: "Gate", tone: "clip" },
-  { key: "minus-60", label: "-60", threshold: -60, tone: "ok" },
-  { key: "minus-30", label: "-30", threshold: -30, tone: "ok" },
-  { key: "minus-18", label: "-18", threshold: -18, tone: "ok" },
-  { key: "minus-12", label: "-12", threshold: -12, tone: "warn" },
-  { key: "minus-6", label: "-6", threshold: -6, tone: "warn" },
-  { key: "comp", label: "COMP", tone: "warn" },
-  { key: "clip", label: "CLIP", threshold: defaultClipDb, tone: "clip" },
-];
-
-const toneFill: Record<NonNullable<FaderMeterSegment["tone"]>, string> = {
-  ok: "#6ddc7e",
-  warn: "#f0a930",
-  clip: "#ef4444",
-};
-
-const toneGlow: Record<NonNullable<FaderMeterSegment["tone"]>, string> = {
-  ok: "rgba(109,220,126,0.45)",
-  warn: "rgba(240,169,48,0.45)",
-  clip: "rgba(239,68,68,0.55)",
-};
-
-const toneDim: Record<NonNullable<FaderMeterSegment["tone"]>, string> = {
-  ok: "rgba(109,220,126,0.16)",
-  warn: "rgba(240,169,48,0.16)",
-  clip: "rgba(239,68,68,0.2)",
-};
+import { useEngineStore } from "@/features/engine/stores/engine-store";
+import { useMuteGroupsStore } from "@/features/mute-groups/stores/mute-groups-store";
+import { MeterReadout } from "@/features/meter/components/meter-readout";
+import { clamp01, toDb } from "@/features/meter/utils/utils";
+import { stripLights, stripSegments, type StripGroup } from "../../utils/meter";
 
 type FaderMeterProps = {
-  peak: number;
-  rms: number;
-  muted?: boolean;
-  gateReducing?: boolean;
-  compressorReducing?: boolean;
-  className?: string;
-  density?: "regular" | "compact";
-  showLabels?: boolean;
-  includeNonLevelSegments?: boolean;
-  showTooltip?: boolean;
-  tooltipOnlyOnHover?: boolean;
-  onHoverChange?: (hovered: boolean) => void;
+  group: StripGroup;
+  index: number;
+  active: boolean;
 };
 
-export function FaderMeter({
-  peak,
-  rms,
-  muted = false,
-  gateReducing = false,
-  compressorReducing = false,
-  className,
-  density = "regular",
-  showLabels = true,
-  includeNonLevelSegments = true,
-  showTooltip = true,
-  tooltipOnlyOnHover = false,
-  onHoverChange,
-}: FaderMeterProps) {
-  const activeSegments = includeNonLevelSegments
-    ? levelMeterSegments
-    : levelMeterSegments.filter((segment) => typeof segment.threshold === "number");
-  const level = Math.max(rms, peak);
-  const levelDb = toDb(clamp01(level));
-  const rmsDb = toDb(clamp01(rms));
-  const sampledRmsDb = useSampledValue(rmsDb, 150);
-  const tooltipZone = getZoneForDb(sampledRmsDb, defaultWarnDb, defaultClipDb);
-  const tooltipColor = toneFill[tooltipZone];
-  const gapClass = density === "compact" ? "gap-0" : "gap-1.5";
-  const meterWrapClassName = [
-    "mx-auto flex w-full min-w-0 items-stretch justify-center",
-    className,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const pillLaneClassName = [
-    "shrink-0 flex flex-col-reverse py-2 px-1 bg-zinc-950/85 rounded-lg shadow-[inset_0_2px_4px_rgba(255,255,255,0.05),inset_0_-6px_12px_rgba(0,0,0,0.7),inset_1px_0_0_rgba(0,0,0,0.45),inset_-1px_0_0_rgba(0,0,0,0.45)]",
-    gapClass,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const labelColumnClassName = [
-    "ml-1 shrink-0 flex flex-col-reverse py-2 max-[1024px]:hidden",
-    gapClass,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const segmentRowClassName =
-    density === "compact" ? "flex h-2 items-center" : "flex h-2.5 items-center";
-  const pillClassName =
-    density === "compact"
-      ? "flex-none h-1.5 w-[14px] rounded-none border border-white/10 transition-[background-color,box-shadow] duration-[40ms]"
-      : "flex-none h-2 w-[18px] rounded-full transition-[background-color,box-shadow] duration-[40ms]";
-  const tooltipContent = (
-    <span style={{ color: tooltipColor }}>{sampledRmsDb.toFixed(1)} dBFS</span>
+const tones = {
+  ok: { fill: "#6ddc7e", glow: "rgba(109,220,126,0.45)", dim: "rgba(109,220,126,0.16)" },
+  warn: { fill: "#f0a930", glow: "rgba(240,169,48,0.45)", dim: "rgba(240,169,48,0.16)" },
+  clip: { fill: "#ef4444", glow: "rgba(239,68,68,0.55)", dim: "rgba(239,68,68,0.2)" },
+  compressor: { fill: "#c2410c", glow: "rgba(194,65,12,0.55)", dim: "rgba(194,65,12,0.2)" },
+  muted: { fill: "#6b7280", glow: null, dim: "#374151" },
+};
+
+// Share the fixed lamp elements across frames. React only reconciles a changed
+// lamp. A fixed gradient supplies the light spill without animating a blur.
+const lamps = stripSegments.map(({ label, tone }) => {
+  const lamp = (colors: (typeof tones)[keyof typeof tones], lit: boolean) => (
+    <div key={label} className="flex h-2.5 items-center justify-center">
+      <div
+        className="meter-lamp flex-none h-2 w-[18px] rounded-full"
+        data-glow={lit && colors.glow ? "" : undefined}
+        style={{
+          backgroundColor: lit ? colors.fill : colors.dim,
+          color: colors.glow ?? undefined,
+        }}
+      />
+    </div>
   );
-  const [isHovered, setIsHovered] = useState(false);
-  const setHoverState = (next: boolean) => {
-    setIsHovered(next);
-    onHoverChange?.(next);
+  return {
+    normal: [lamp(tones[tone], false), lamp(tones[tone], true)],
+    muted: [lamp(tones.muted, false), lamp(tones.muted, true)],
   };
+});
 
-  const segmentVisuals = activeSegments.map((segment) => {
-    const tone = segment.tone ?? "ok";
-    const isComp = segment.key === "comp";
-    const isGate = segment.key === "gate";
-    const isLit = isGate
-      ? gateReducing
-      : isComp
-        ? compressorReducing
-        : typeof segment.threshold === "number" && levelDb > segment.threshold;
-    const baseFillColor = isComp ? "#c2410c" : isGate ? "#ef4444" : toneFill[tone];
-    const baseDimColor = isComp
-      ? "rgba(194,65,12,0.2)"
-      : isGate
-        ? "rgba(239,68,68,0.2)"
-        : toneDim[tone];
-    const baseGlowColor = isComp
-      ? "rgba(194,65,12,0.55)"
-      : isGate
-        ? "rgba(239,68,68,0.55)"
-        : toneGlow[tone];
-    const fillColor = muted
-      ? isLit
-        ? "#6b7280"
-        : "#374151"
-      : isLit
-        ? baseFillColor
-        : baseDimColor;
-    const glowColor = isLit && !muted ? baseGlowColor : "transparent";
+function StripLamps({ group, index, active }: FaderMeterProps) {
+  const manual = useEngineStore((s) => s.state?.[group][index]?.muted ?? false);
+  const byGroup = useMuteGroupsStore((s) =>
+    s.snapshot?.groups.some((g) => g.active && g[group][index]),
+  );
+  const muted = manual || byGroup;
+  const lights = useEngineStore((s) => (active ? stripLights(s.signal, group, index) : 0));
+  return (
+    <div className="strip-lamps shrink-0 flex flex-col-reverse py-2 px-1 bg-zinc-950/85 rounded-lg shadow-[inset_0_2px_4px_rgba(255,255,255,0.05),inset_0_-6px_12px_rgba(0,0,0,0.7),inset_1px_0_0_rgba(0,0,0,0.45),inset_-1px_0_0_rgba(0,0,0,0.45)] gap-1.5">
+      {lamps.map(
+        (variants, row) => (muted ? variants.muted : variants.normal)[(lights >> row) & 1],
+      )}
+    </div>
+  );
+}
 
-    return {
-      segment,
-      pillStyle: {
-        backgroundColor: fillColor,
-        boxShadow: glowColor === "transparent" ? undefined : `0 0 6px ${glowColor}`,
-      },
-    };
-  });
-
-  const meterBody = (
-    <div className={meterWrapClassName}>
-      <div className={pillLaneClassName}>
-        {segmentVisuals.map(({ segment, pillStyle }) => (
-          <div key={segment.key} className={`${segmentRowClassName} justify-center`}>
-            <div className={pillClassName} style={pillStyle} />
+export function FaderMeter({ group, index, active }: FaderMeterProps) {
+  const body = (
+    <div
+      className={`mx-auto flex w-full min-w-0 items-stretch justify-center ${active ? "" : "opacity-60"}`}
+    >
+      <StripLamps group={group} index={index} active={active} />
+      <div className="ml-1 shrink-0 flex flex-col-reverse py-2 max-[1024px]:hidden gap-1.5">
+        {stripSegments.map(({ label }) => (
+          <div key={label} className="flex h-2.5 items-center">
+            <span className="text-right text-[0.50rem] font-semibold leading-none tracking-[0.08em] text-ink-muted">
+              {label}
+            </span>
           </div>
         ))}
       </div>
-      {showLabels ? (
-        <div className={labelColumnClassName}>
-          {segmentVisuals.map(({ segment }) => (
-            <div key={segment.key} className={segmentRowClassName}>
-              <span className="text-right text-[0.50rem] font-semibold leading-none tracking-[0.08em] text-ink-muted">
-                {segment.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
-
-  if (!showTooltip) {
-    return meterBody;
-  }
-
-  const tooltip = (
-    <AppTooltip
-      content={tooltipContent}
-      delay={tooltipOnlyOnHover ? 0 : 120}
-      closeDelay={80}
-      isOpen={tooltipOnlyOnHover ? isHovered : undefined}
-    >
-      {meterBody}
-    </AppTooltip>
+  return active ? (
+    <StripTooltip group={group} index={index}>
+      {body}
+    </StripTooltip>
+  ) : (
+    body
   );
+}
 
-  if (!tooltipOnlyOnHover) {
-    return tooltip;
-  }
+function StripTooltip({
+  group,
+  index,
+  children,
+}: {
+  group: StripGroup;
+  index: number;
+  children: ReactNode;
+}) {
+  const [isHovered, setIsHovered] = useState(false);
 
   return (
-    <div onPointerEnter={() => setHoverState(true)} onPointerLeave={() => setHoverState(false)}>
-      {tooltip}
+    <div onPointerEnter={() => setIsHovered(true)} onPointerLeave={() => setIsHovered(false)}>
+      <AppTooltip
+        content={
+          <MeterReadout
+            key={group + index}
+            rmsDb={() =>
+              toDb(clamp01(useEngineStore.getState().signal?.levels[group][index]?.rms ?? 0))
+            }
+          />
+        }
+        delay={0}
+        closeDelay={80}
+        isOpen={isHovered}
+      >
+        {children}
+      </AppTooltip>
     </div>
   );
 }

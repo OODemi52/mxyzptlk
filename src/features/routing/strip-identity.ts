@@ -1,12 +1,6 @@
 import type { SelectionTarget } from "@/features/selection/stores/selection-store";
 
-import type {
-  Bus,
-  ChannelRoute,
-  RoutingSnapshot,
-  StripColor,
-  StripIcon,
-} from "./types";
+import type { Bus, ChannelRoute, RoutingSnapshot, StripColor, StripIcon } from "./types";
 
 export type ResolvedStripIdentity = {
   kind: "channel" | "bus" | "master";
@@ -32,23 +26,26 @@ export function getChannelDisplayName(
   return next && next.length > 0 ? next : getDefaultChannelName(index);
 }
 
-export function getBusDisplayName(
-  bus: Bus | null | undefined,
-  index: number,
-): string {
+export function getBusDisplayName(bus: Bus | null | undefined, index: number): string {
   const next = bus?.name?.trim();
   return next && next.length > 0 ? next : getDefaultBusName(index);
 }
 
-export function getChannelDisplayColor(
-  route: ChannelRoute | null | undefined,
-): StripColor {
+// Truncated send names often share a prefix. Show the number once for
+// default labels and keep it alongside custom names.
+export function getSendIdentity(kind: "channel" | "bus", index: number, name: string) {
+  const slot = kind === "channel" ? `CH ${index + 1}` : getDefaultBusName(index);
+  const custom =
+    name !== slot &&
+    !(kind === "channel" && (name === getDefaultChannelName(index) || name === `Ch ${index + 1}`));
+  return { slot, custom, title: custom ? `${slot} · ${name}` : slot };
+}
+
+export function getChannelDisplayColor(route: ChannelRoute | null | undefined): StripColor {
   return route?.color ?? "Blue";
 }
 
-export function getChannelDisplayIcon(
-  route: ChannelRoute | null | undefined,
-): StripIcon {
+export function getChannelDisplayIcon(route: ChannelRoute | null | undefined): StripIcon {
   return route?.icon ?? "Microphone";
 }
 

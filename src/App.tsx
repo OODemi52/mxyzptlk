@@ -1,6 +1,14 @@
+import { StartupStatus } from "./features/recovery/components/startup-status";
+import { ActionFeedback } from "./features/status/components/action-feedback";
+import { MixSyncNotice } from "./features/status/components/mix-sync-notice";
+import { ControlTips } from "./features/help/control-tips";
+import { ActionOverlays } from "./components/ui/actions/action-menu";
+import { useMixerMenus } from "./features/actions/use-mixer-menus";
 import { QuickActions } from "./features/console/components/quick-actions";
 import { useEngineSync } from "./features/engine/hooks/use-engine-sync";
 import { useEngineStore } from "./features/engine/stores/engine-store";
+import { useFaderBankStore } from "./features/fader-bank/stores/fader-bank-store";
+import { BankFooter } from "./features/fader-bank/fader/components/bank-footer";
 import { FaderBank } from "./features/fader-bank/fader/components/fader-bank";
 import { MasterStrip } from "./features/fader-bank/master/components/master-strip";
 import { useLinkingSync } from "./features/linking/hooks/use-linking-sync";
@@ -19,11 +27,13 @@ import { RecordingIndicator } from "./features/recording/components/recording-in
 import { PlaybackIndicator } from "./features/recording/components/playback-indicator";
 
 export default function App() {
+  const expanded = useFaderBankStore((store) => store.expanded);
   const engineSync = useEngineSync();
   const routingSync = useRoutingSync();
   const linkingSync = useLinkingSync();
   const muteGroupsSync = useMuteGroupsSync();
   useAudioDeviceWatcher();
+  useMixerMenus();
   const engineReady = useEngineStore((store) => store.state !== null);
   const routingReady = useRoutingStore((store) => store.snapshot !== null);
   const linkingReady = useLinkingStore((store) => store.snapshot !== null);
@@ -32,57 +42,49 @@ export default function App() {
   const coreError =
     engineSync.error ?? routingSync.error ?? linkingSync.error ?? muteGroupsSync.error;
 
-  if (coreError && !coreReady) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-canvas px-6 text-ink">
-        <div className="max-w-xl space-y-3 text-center">
-          <div className="text-lg font-semibold">Backend unavailable.</div>
-          <p className="text-sm text-ink-muted">
-            We couldn’t connect to the audio engine. This usually means the app is running in a
-            browser tab instead of the desktop app.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (
-    engineSync.isLoading ||
-    routingSync.isLoading ||
-    linkingSync.isLoading ||
-    muteGroupsSync.isLoading ||
-    !coreReady
-  ) {
-    return (
-      <div className="grid min-h-screen place-items-center text-[1.1rem] text-ink-muted">
-        Booting audio engine...
-      </div>
-    );
-  }
+  if (!coreReady) return <StartupStatus failed={Boolean(coreError)} />;
 
   return (
     <main className="h-full min-h-0 w-full select-none overflow-hidden bg-transparent font-display text-ink">
-      <header className="mixer-status" data-tauri-drag-region>
+      <ActionOverlays />
+      <ControlTips />
+      <header
+        className="mixer-status"
+        data-tauri-drag-region
+        onClickCapture={(event) => {
+          if (!expanded || !(event.target instanceof Element)) return;
+          const button = event.target.closest("button");
+          if (button && !button.closest("[data-keep-bank]")) {
+            useFaderBankStore.getState().setExpanded(false);
+          }
+        }}
+      >
         <div id="mixer-notices" className="mixer-notices">
+          <MixSyncNotice />
           <CommandFailureNotice />
           <RecoveryNotice isReady={coreReady} />
           <AudioHealthNotice />
+          <ActionFeedback />
         </div>
         <RecordingIndicator />
         <PlaybackIndicator />
         <QuickActions />
       </header>
-      <div className="mixer-workspace">
+      <div className="mixer-workspace" data-expanded={expanded}>
         <section className="flex min-h-0 min-w-0 gap-1.5 overflow-hidden">
           <FaderBank />
           <div className="grid h-full w-20 shrink-0 grid-cols-1 items-stretch">
             <MasterStrip />
           </div>
         </section>
-        <div className="mixer-workbench">
-          <Console />
-          <Inspector />
-        </div>
+        {expanded ? (
+          <BankFooter />
+        ) : (
+          <div className="mixer-workbench">
+            <Console />
+            <Inspector />
+          </div>
+        )}
       </div>
     </main>
   );

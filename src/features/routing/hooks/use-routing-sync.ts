@@ -10,10 +10,13 @@ export function useRoutingSync() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["routing-snapshot"],
     queryFn: fetchRoutingSnapshot,
+    staleTime: Infinity,
   });
 
   useEffect(() => {
-    if (data) {
+    // Bootstrap only. A delayed query effect must never replay a cached
+    // snapshot over a newer control edit or a transaction's fresh read.
+    if (data && !useRoutingStore.getState().snapshot) {
       setSnapshot(data);
     }
   }, [data, setSnapshot]);

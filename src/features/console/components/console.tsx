@@ -1,6 +1,4 @@
-import { useEffect } from "react";
-import { useEqUiStore } from "@/features/eq/stores/eq-ui-store";
-
+import { StripMenuButton } from "@/features/actions/strip-menu-button";
 import { StripScribbleLabel } from "@/features/fader-bank/fader/components/strip-scribble-label";
 import { MasterMeter } from "@/features/master/components/master-meter";
 import { useEngineStore } from "@/features/engine/stores/engine-store";
@@ -10,54 +8,14 @@ import { useSelectionStore } from "@/features/selection/stores/selection-store";
 import { useConsole } from "../hooks/use-console";
 import { ConsoleTabs } from "./console-tabs";
 import { ConsoleContent } from "./console-content";
-import { setRtaTarget } from "@/services/api/engine";
-import { writeLatest } from "@/services/latest-write";
-
-const updateRtaTarget = (kind: "none" | "channel" | "bus" | "master", index?: number) => {
-  writeLatest(
-    "rta-target",
-    () => setRtaTarget(kind, index),
-    async (error) => {
-      console.warn("Could not update RTA target", error);
-      try {
-        await setRtaTarget("none");
-      } catch (resetError) {
-        console.warn("Could not disable the RTA", resetError);
-      }
-    },
-    { runWhilePaused: true },
-  );
-};
+import { useMeterTargets } from "../meters/use-meter-targets";
 
 export function Console() {
-  const { activeTab, activeMode, activeHomeTab, setActiveTab, toggleMode } = useConsole();
+  const { activeTab, activeMode, setActiveTab, toggleMode } = useConsole();
   const selectedTarget = useSelectionStore((store) => store.selectedTarget);
   const routingSnapshot = useRoutingStore((store) => store.snapshot);
   const selectionIdentity = getResolvedSelectionIdentity(routingSnapshot, selectedTarget);
-  const analyzer = useEqUiStore((s) => s.analyzer);
-
-  useEffect(() => {
-    if (!analyzer || activeMode !== null || activeTab !== "home" || activeHomeTab !== "eq") {
-      updateRtaTarget("none");
-      return;
-    }
-    if (selectedTarget.kind === "channel") {
-      updateRtaTarget("channel", selectedTarget.index);
-      return;
-    }
-    if (selectedTarget.kind === "bus") {
-      updateRtaTarget("bus", selectedTarget.index);
-      return;
-    }
-    updateRtaTarget("none");
-  }, [activeHomeTab, activeMode, activeTab, selectedTarget, analyzer]);
-
-  useEffect(
-    () => () => {
-      updateRtaTarget("none");
-    },
-    [],
-  );
+  useMeterTargets();
 
   return (
     <section className="console-housing" aria-label="Console">
@@ -73,11 +31,13 @@ export function Console() {
           onModeToggle={toggleMode}
         />
         <div className="flex flex-col items-center gap-1 text-[0.66rem] font-semibold tracking-wider text-ink-muted">
-          <StripScribbleLabel
-            name={selectionIdentity.name}
-            color={selectionIdentity.color}
-            icon={selectionIdentity.icon}
-          />
+          <StripMenuButton target={selectedTarget}>
+            <StripScribbleLabel
+              name={selectionIdentity.name}
+              color={selectionIdentity.color}
+              icon={selectionIdentity.icon}
+            />
+          </StripMenuButton>
           {selectionIdentity.secondaryLabel}
         </div>
       </div>
@@ -96,7 +56,13 @@ function LiveMasterMeter() {
   );
 
   return (
-    <div className="master-bridge" aria-label="Main LR meter in dBFS">
+    <div
+      className="master-bridge"
+      data-meter-kind="master"
+      tabIndex={0}
+      aria-haspopup="menu"
+      aria-label="Main LR meter in dBFS"
+    >
       <div className="meter-caption">MAIN LR</div>
       <div className="relative min-h-0 flex-1">
         <MasterMeter

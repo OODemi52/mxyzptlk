@@ -141,8 +141,8 @@
 }
 .fx-presets [aria-pressed="true"] {
   color: var(--fx-a);
-  background: #172935;
-  border-color: #71d8ff77;
+  background: color-mix(in srgb, var(--fx-a) 10%, #0c111a);
+  border-color: color-mix(in srgb, var(--fx-a) 47%, transparent);
 }
 .fx-routing {
   grid-template-rows: auto auto auto;

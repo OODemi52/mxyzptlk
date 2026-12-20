@@ -33,12 +33,11 @@ export async function invokeTauri<TCmd extends keyof CommandArgs>(
   }
 
   try {
-    const invokeArgs = (hasArgs ? commandArgs : undefined) as
-      | InvokeArgs
-      | undefined;
+    const invokeArgs = (hasArgs ? commandArgs : undefined) as InvokeArgs | undefined;
     return (await invoke(command, invokeArgs)) as CommandReturn[TCmd];
   } catch (error) {
-    const argsLabel = hasArgs ? ` ${JSON.stringify(commandArgs)}` : "";
-    throw new Error(`[${command}${argsLabel}]: ${String(error)}`);
+    // Profile contents, paths, device IDs and patch arrays don't belong in
+    // the status bar. Keep the failing operation and the actionable error.
+    throw new Error(`[${command}]: ${String(error)}`);
   }
 }

@@ -1,34 +1,17 @@
+import type { StripColor } from "./strip-colors";
+import type { StripIcon } from "./strip-icon-catalog";
+import type { SelectionTarget } from "@/features/selection/stores/selection-store";
+
+export type { StripColor, StripIcon };
+export type StripTarget = Exclude<SelectionTarget, { kind: "master" }>;
+export type StripLabel = { name: string; color: StripColor; icon: StripIcon };
+
 export type BusType = "Mix" | "Aux" | "Group" | "Matrix" | "FxReturn";
 export type SendTapPoint = "PreEq" | "PostEq" | "PreFader" | "PostFader";
-export type StripColor =
-  | "Slate"
-  | "Red"
-  | "Green"
-  | "Yellow"
-  | "Blue"
-  | "Purple"
-  | "Cyan"
-  | "White";
-export type StripIcon =
-  | "None"
-  | "Microphone"
-  | "MusicNote"
-  | "Guitar"
-  | "PianoKeys"
-  | "Headphones"
-  | "Speaker"
-  | "Radio"
-  | "VideoCamera"
-  | "Waveform";
-export type ChannelSource =
-  | { kind: "off" }
-  | { kind: "input_channel"; channel_index: number };
+export type ChannelSource = { kind: "off" } | { kind: "input_channel"; channel_index: number };
 
-export type Bus = {
+export type Bus = StripLabel & {
   id: number;
-  name: string;
-  color: StripColor;
-  icon: StripIcon;
   bus_type: BusType;
   max_send_gain: number;
   to_master: boolean;
@@ -41,10 +24,7 @@ export type Send = {
   enabled: boolean;
 };
 
-export type ChannelRoute = {
-  name: string;
-  color: StripColor;
-  icon: StripIcon;
+export type ChannelRoute = StripLabel & {
   sends: Send[];
   to_master: boolean;
 };

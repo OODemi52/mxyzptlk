@@ -21,6 +21,7 @@ export function HighCut({ index }: { index: number }) {
   return (
     <div className="filter-control">
       <InputGainKnob
+        control="highCut"
         editable
         value={freqHz}
         min={HIGH_CUT_MIN}
@@ -33,6 +34,7 @@ export function HighCut({ index }: { index: number }) {
         valueAriaDisplay={(value) => `${Math.round(value)} Hz`}
       />
       <LedButton
+        data-help="highCut"
         isToggle
         isLit={isEnabled}
         led="blue"

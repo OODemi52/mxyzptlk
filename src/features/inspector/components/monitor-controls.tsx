@@ -23,6 +23,7 @@ export function MonitorControls() {
       <div className="control-row">
         <div className="encoder-bank flex-1">
           <InputGainKnob
+            control="monitor"
             label="Monitor"
             value={gain}
             min={-60}
@@ -33,6 +34,7 @@ export function MonitorControls() {
         </div>
         <div className="mix-switches monitor-switches">
           <LedButton
+            data-help="monitorMute"
             isToggle
             isLit={muted}
             led="red"
@@ -44,6 +46,7 @@ export function MonitorControls() {
             Monitor mute
           </LedButton>
           <LedButton
+            data-help="clearSolo"
             isDisabled={soloCount === 0}
             led="amber"
             size="sm"
@@ -54,6 +57,7 @@ export function MonitorControls() {
           </LedButton>
           {(["pfl", "afl"] as const).map((choice) => (
             <LedButton
+              data-help={choice}
               key={choice}
               isToggle
               isLit={mode === choice}

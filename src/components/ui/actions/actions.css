@@ -1,0 +1,198 @@
+.action-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  user-select: none;
+}
+.action-menu,
+.action-dialog {
+  font:
+    500 0.8rem/1.4 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ededf3;
+  background: #202227;
+  box-shadow:
+    0 12px 36px #0009,
+    0 0 0 1px #0006,
+    inset 0 1px #ffffff0b;
+  border: 1px solid #474950;
+  border-radius: 0.75rem;
+  max-height: calc(100vh - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.action-menu {
+  position: absolute;
+  width: min(19rem, 95vw);
+  padding: 0.32rem;
+  outline: none;
+}
+.action-title {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.42rem 0.65rem 0.55rem;
+  border-bottom: 1px solid #ffffff17;
+  margin-bottom: 0.26rem;
+}
+.action-title strong {
+  color: #f8c476;
+  font-weight: 650;
+  font-size: 0.83rem;
+  overflow-wrap: anywhere;
+}
+.action-title span,
+.action-menu small {
+  display: block;
+  font-size: 0.69rem;
+  line-height: 1.45;
+  color: #b5bdcb;
+  overflow-wrap: anywhere;
+}
+.action-menu button {
+  display: grid;
+  grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.41rem 0.58rem;
+  min-height: 1.96rem;
+  text-align: left;
+  width: 100%;
+  border-radius: 0.38rem;
+  cursor: pointer;
+  position: relative;
+}
+.action-menu button span {
+  overflow-wrap: anywhere;
+}
+.action-menu button[data-divider] {
+  margin-top: 0.52rem;
+}
+.action-menu button[data-divider]::before {
+  content: "";
+  position: absolute;
+  top: -0.28rem;
+  left: 0.4rem;
+  right: 0.4rem;
+  border-top: 1px solid #ffffff17;
+}
+.action-menu button[aria-checked="true"] {
+  color: #90e6b8;
+}
+.action-menu button:focus {
+  background: #36485e;
+  color: #fff;
+  outline: 1px solid #7cadde7a;
+  outline-offset: -1px;
+}
+.action-menu button:focus small {
+  color: #dae4f8;
+}
+.action-menu button:disabled,
+.action-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.action-dialog {
+  width: min(27rem, 95vw);
+  padding: 1.12rem;
+  margin: auto;
+}
+.action-dialog::backdrop {
+  background: #04050a9c;
+}
+.action-dialog header,
+.action-dialog footer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.action-dialog header {
+  margin-bottom: 1rem;
+}
+.action-dialog h2 {
+  font-size: 1.06rem;
+  line-height: 1.3;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.action-dialog p {
+  margin-top: 0.22rem;
+  color: #bdc1cf;
+  overflow-wrap: anywhere;
+}
+.action-dialog footer {
+  justify-content: flex-end;
+  margin-top: 1.2rem;
+}
+.action-dialog input,
+.action-dialog select,
+.action-dialog button {
+  border: 1px solid #ffffff24;
+  border-radius: 0.4rem;
+  background: #30333b;
+  padding: 0.4rem 0.68rem;
+  min-width: 0;
+}
+.action-dialog input,
+.action-dialog select {
+  background: #13151a;
+}
+.action-dialog button {
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+.action-dialog header button {
+  padding: 0.25rem;
+}
+.action-dialog button:hover:enabled {
+  background: #434854;
+}
+.action-dialog .primary {
+  background: #ffc061;
+  border-color: transparent;
+  color: #211806;
+}
+.action-dialog .primary:hover:enabled {
+  background: #ffd38e;
+}
+.action-dialog :focus-visible {
+  outline: 2px solid #ffc061;
+  outline-offset: 2px;
+}
+.action-dialog [role="alert"] {
+  color: #ffa6a2;
+}
+.link-review {
+  width: 100%;
+  text-align: left;
+  margin: 0.8rem 0;
+}
+.link-review th,
+.link-review td {
+  padding: 0.32rem 0.25rem;
+  border-bottom: 1px solid #ffffff17;
+}
+.link-review thead th {
+  color: #acb5c9;
+  font-size: 0.71rem;
+}
+.link-review tr[data-changed="true"] td:last-child {
+  color: var(--accent);
+}
+.strip-menu-key {
+  display: block;
+  border-radius: 0.4rem;
+  cursor: context-menu;
+  outline-offset: 2px;
+  text-align: left;
+}
+.strip-menu-key:hover {
+  outline: 1px solid #ccc8;
+}
+.strip-menu-key:focus-visible {
+  outline: 2px solid var(--accent);
+}

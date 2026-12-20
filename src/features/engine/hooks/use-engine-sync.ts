@@ -6,6 +6,7 @@ import { fetchSignalSnapshot } from "@/services/api/signal";
 import { useEngineStore } from "../stores/engine-store";
 
 const SIGNAL_POLL_INTERVAL_MS = 50;
+const SIGNAL_DEADLINE_MS = 2000;
 const SIGNAL_ERROR_LOG_INTERVAL_MS = 5_000;
 const isDocumentVisible = () => document.visibilityState !== "hidden";
 
@@ -16,9 +17,12 @@ export function useEngineSync() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["engine-state"],
     queryFn: fetchEngineState,
+    staleTime: Infinity,
   });
   useEffect(() => {
-    if (data) {
+    // Bootstrap only. A delayed query effect must never replay a cached
+    // snapshot over a newer control edit or a transaction's fresh read.
+    if (data && !useEngineStore.getState().state) {
       setState(data);
     }
   }, [data, setState]);
@@ -29,6 +33,21 @@ export function useEngineSync() {
     let pollAfterFlight = false;
     let timeoutId: number | null = null;
     let lastErrorLogAt = 0;
+    let lastSignal = performance.now();
+    let deadline: number | undefined;
+    // One low-frequency watchdog, independent of the display refresh rate.
+    // Rejected or stalled reads must never leave a frozen level marked live.
+    const checkSignal = () => {
+      if (!active || !isDocumentVisible()) return;
+      const remaining = SIGNAL_DEADLINE_MS - (performance.now() - lastSignal);
+      if (remaining <= 0 && !useEngineStore.getState().signalStale) {
+        useEngineStore.setState({ signal: null, signalStale: true });
+      }
+      deadline = window.setTimeout(
+        checkSignal,
+        remaining > 0 ? Math.ceil(remaining) : SIGNAL_DEADLINE_MS,
+      );
+    };
 
     const clearNextPoll = () => {
       if (timeoutId !== null) {
@@ -54,8 +73,15 @@ export function useEngineSync() {
       }
       inFlight = true;
       try {
+        const started = performance.now();
         const snapshot = await fetchSignalSnapshot();
-        if (active && isDocumentVisible()) {
+        if (
+          active &&
+          isDocumentVisible() &&
+          snapshot &&
+          performance.now() - started < SIGNAL_DEADLINE_MS
+        ) {
+          lastSignal = performance.now();
           setSignal(snapshot);
         }
       } catch (error) {
@@ -77,10 +103,13 @@ export function useEngineSync() {
 
     const handleVisibilityChange = () => {
       clearNextPoll();
+      window.clearTimeout(deadline);
       if (document.visibilityState === "hidden") {
         pollAfterFlight = false;
         return;
       }
+      lastSignal = performance.now();
+      checkSignal();
       if (inFlight) {
         pollAfterFlight = true;
       } else {
@@ -89,10 +118,12 @@ export function useEngineSync() {
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    checkSignal();
     void pollSignal();
 
     return () => {
       active = false;
+      window.clearTimeout(deadline);
       clearNextPoll();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
