@@ -726,8 +726,8 @@ fn routing_plan(configuration: EngineConfiguration, snapshot: &RoutingSnapshot) 
         }
     }
 
-    for channel_index in 0..expected_channels {
-        plan.channel_sources[channel_index] = snapshot
+    for (channel_index, source) in plan.channel_sources.iter_mut().enumerate() {
+        *source = snapshot
             .channel_sources
             .get(channel_index)
             .copied()
