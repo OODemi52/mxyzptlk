@@ -1,0 +1,59 @@
+name: macOS builds
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * *"
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-apple-darwin, aarch64-apple-darwin]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Rust and the macOS target
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --target "${{ matrix.target }}"
+          rustup default stable
+      - run: npm ci
+      - name: Check the UI and test the Rust workspace on the host
+        run: |
+          npm run lint
+          npm test
+          cd src-tauri
+          cargo test --workspace --all-targets --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Package and verify the app, disk image and rehearsal kit
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: sh scripts/package-macos.sh "${{ matrix.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Mxyzptlk-${{ matrix.target }}
+          path: |
+            artifacts/*.dmg
+            artifacts/*.zip
+            artifacts/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

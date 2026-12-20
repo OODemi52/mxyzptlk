@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 400 400">
+  <title>Mister Mxyzptlk</title>
+  <!-- Portrait traced from mxyzptlk.png. The hat floats above the head. -->
+  <defs>
+    <radialGradient id="sky" cx=".54" cy=".3" r=".77">
+      <stop stop-color="#9151a4"/><stop offset=".7" stop-color="#392159"/><stop offset="1" stop-color="#180f2e"/>
+    </radialGradient>
+    <linearGradient id="felt" x2=".8" y2=".9">
+      <stop stop-color="#c668ae"/><stop offset=".65" stop-color="#8f3873"/><stop offset="1" stop-color="#602550"/>
+    </linearGradient>
+    <linearGradient id="skin" x2=".35" y2="1">
+      <stop stop-color="#fff5cf"/><stop offset=".7" stop-color="#ffe4b3"/><stop offset="1" stop-color="#f6b883"/>
+    </linearGradient>
+    <path id="tile" d="M200 22H129Q22 22 22 129V271Q22 378 129 378H271Q378 378 378 271V129Q378 22 271 22Z"/>
+    <clipPath id="crop"><use href="#tile"/></clipPath>
+  </defs>
+  <use href="#tile" fill="url(#sky)"/>
+  <g clip-path="url(#crop)">
+    <g transform="translate(16 32) scale(1.005)" stroke="#1b0f1b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Jacket, lapels and shirt -->
+      <path fill="url(#felt)" d="M46 367Q39 282 98 255L153 237 263 261Q303 271 340 367Z"/>
+      <path fill="#301732" d="M110 281L163 269 248 260 262 355 131 355Z"/>
+      <path fill="white" d="M165 264L221 341 255 273Z"/>
+      <path fill="url(#felt)" d="M101 304L109 268 164 248 213 351 128 313 143 298Z M224 351L245 277 278 268 295 297 272 302 284 315Z"/>
+      <!-- Hair and ears -->
+      <path fill="#e1d8ea" d="M165 119Q114 149 76 178L115 184 99 197 157 227 238 220 315 208 307 195 333 184 312 171 339 153 302 134Z"/>
+      <path fill="white" d="M255 169L303 115Q317 101 345 115Q334 129 316 134L332 145 283 176 320 171 289 200Z"/>
+      <path fill="#f9cb9c" d="M288 221C328 194 356 247 301 270L274 250Z"/>
+      <path fill="none" stroke="#ac6046" stroke-width="4" d="M304 232Q326 221 315 244"/>
+      <path fill="url(#skin)" d="M159 246C146 252 104 252 103 230Q101 206 142 216L125 177 127 116C176 86 248 87 294 116Q315 135 298 202Q320 209 295 222L305 243Q313 283 252 273Q199 276 159 246Z"/>
+      <path fill="none" stroke="#b67959" stroke-width="4" d="M140 228Q118 218 120 232"/>
+      <path fill="white" d="M136 112Q121 126 143 137Q166 144 162 163L143 215Q113 195 96 196Q116 186 122 192L119 181 153 183 162 159 99 163 105 149Q85 157 43 149L43 138 9 135Q32 103 68 133Z"/>
+      <path fill="#b9aeca" stroke="none" d="M26 130Q42 117 45 134Z M126 188L145 186 140 204Z"/>
+      <!-- Eyes and the raised eyebrows -->
+      <path fill="white" d="M172 161Q243 141 244 217Q217 211 196 212Q184 209 172 161Z M269 217Q264 164 295 157L302 160 294 211Z"/>
+      <path fill="#20141e" stroke-width="3.5" d="M223 212Q221 191 243 197L244 216Z M271 198Q288 192 288 212L271 217Z"/>
+      <path fill="none" stroke="#96bb5d" stroke-width="4.5" d="M230 207Q229 202 237 202 M277 204L277 202"/>
+      <path fill="white" stroke-width="5" d="M164 143Q192 109 202 120Q233 148 251 150L237 165Q218 160 196 142Q187 131 164 143Z M261 151Q279 151 303 126L305 147 272 167Z"/>
+      <path fill="none" stroke="#a76646" stroke-width="4" d="M251 137Q262 151 249 169 M157 220Q168 212 181 212"/>
+      <!-- Grin -->
+      <path fill="#21121f" d="M176 226Q190 222 198 229Q232 241 298 227L307 218 304 231 301 249Q248 263 204 251Q189 247 186 228Z"/>
+      <path fill="#fffdf6" stroke="none" d="M194 231Q216 243 296 232L293 248Q245 257 206 249Q195 247 194 231Z"/>
+      <path fill="none" stroke-width="4.5" d="M205 236L208 249 M217 238L219 251 M236 239L237 253 M256 238L257 253 M276 236L278 251 M288 233L288 248"/>
+      <path fill="none" stroke="#b37653" stroke-width="4" d="M265 264Q284 264 296 257"/>
+      <!-- Bow tie -->
+      <path fill="#88bd38" d="M194 272Q163 242 164 284Q164 300 194 284Q232 307 237 278Q239 267 206 275Z"/>
+      <path fill="#b5db50" d="M189 278Q190 263 204 269Q217 275 205 288Q188 291 189 278Z"/>
+      <!-- Floating derby -->
+      <g transform="rotate(16 238 51)">
+        <path fill="url(#felt)" d="M204 60L207 26Q208 2 246 6Q280 9 275 32L271 64Z"/>
+        <path fill="#adcc4e" d="M205 54L207 39Q232 27 273 39L272 58Z"/>
+        <path fill="url(#felt)" d="M191 66Q210 25 285 60Q295 76 265 79Q202 89 191 66Z"/>
+        <ellipse cx="244" cy="71" rx="34" ry="9" fill="#432046"/>
+        <path fill="none" stroke="#d578b8" stroke-width="4" d="M217 25Q220 13 239 14"/>
+      </g>
+    </g>
+  </g>
+  <use href="#tile" stroke="#ecceff" stroke-opacity=".23" stroke-width="2.5" fill="none"/>
+</svg>

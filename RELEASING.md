@@ -1,0 +1,63 @@
+# macOS releases
+
+## Rehearsal on the church iMac
+
+Choose the **Intel** ZIP. It includes the app, [headset demo](HEADSET_DEMO.md),
+[rehearsal steps](REHEARSAL.md), [production checklist](PRODUCTION_CHECKLIST.md)
+and memory sampler. The DMG is an alternative installer containing the same app.
+The iMac needs macOS 11 or newer with Safari/WebKit 16.4 or newer. Check the
+actual machine before relying on it.
+
+The current builds use ad-hoc signatures. Gatekeeper may block downloads. Keep
+system security enabled. For distribution to other Macs, configure and verify
+Developer ID signing and Apple notarization first. Review [signing and audio
+permissions](SECURITY.md) and [Tauri's macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
+A successful build leaves the hardware rehearsal and soak checks open.
+
+## Build locally on macOS
+
+Install Xcode Command Line Tools, Node 22, and stable Rust. From the project root, run
+
+```sh
+npm ci
+rustup target add x86_64-apple-darwin
+sh scripts/package-intel.sh
+```
+
+For Apple Silicon, install the `aarch64-apple-darwin` Rust target and run
+`sh scripts/package-macos.sh aarch64-apple-darwin`. Both scripts use the default
+Cargo target directory. Move any previous output for the same version out of
+`artifacts/` before rebuilding. The scripts leave existing packages intact.
+
+The build checks the disk image, extracts the ZIP, and checks the executable
+architecture, app version, icon, signature and microphone permission. To verify
+a transferred kit, put the ZIP, DMG and matching checksum file together and run
+`shasum -a 256 -c Mxyzptlk-Intel-v0.1.0.sha256` in that folder using the version
+you downloaded.
+
+## GitHub setup
+
+Before making the source or packages public, check the [icon source and permissions](assets/ICON.md).
+
+1. When the repository is ready, use `main` as the default branch. Keep both
+   lockfiles and `.release-please-manifest.json` under version control. Exclude
+   local builds, credentials, recordings and rehearsal data.
+2. Under **Settings → Actions → General → Workflow permissions**, allow Actions
+   to create pull requests so Release Please can open its version PR.
+3. Use **Actions → macOS builds → Run workflow** for a first test. That workflow
+   also runs on pull requests to main and nightly. It runs frontend and native
+   checks on macOS, builds the two Rust targets, and stores separate artifacts
+   for 14 days. For the iMac, download the artifact ending in
+   `x86_64-apple-darwin` and extract the outer archive to find the kit and DMG.
+4. Use conventional commit types such as `feat`, `fix` and `perf` on main.
+   [Release Please](https://github.com/googleapis/release-please-action)
+   proposes a version and changelog. Tauri reads the app version directly
+   from `package.json`. The Rust crates keep their internal versions.
+5. Merging the release PR creates the version tag and a **draft**. Both builds
+   run from that tag. Only after both pass does the attachment job check both
+   manifests and upload the six files to the draft. For a transient failure,
+   rerun the failed jobs in the original workflow run.
+
+Before publishing, review the changelog, identify the previous working build,
+check signing and notarization, and record the iMac test results. Scheduled
+builds and release drafts never publish automatically.

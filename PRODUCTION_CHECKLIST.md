@@ -1,0 +1,180 @@
+# Production Checklist
+
+This is the release gate for using Mxyzptlk during a service. Passing the
+software build is necessary, but the app is not cleared for live use until the
+target Intel iMac, its installed macOS/WebKit version, and the real audio
+devices pass the hardware checks below.
+
+## Recommended Signal Path
+
+Keep the existing Dell/Scarlett path as an independent standby path whenever
+possible.
+
+The confirmed input is the X32's 32-channel feed to the iMac. The Scarlett is
+part of the existing standby path, not the source for this app's individual
+instrument/microphone channels. Confirm the exact iMac, macOS, and output adapter
+before choosing the release artifact and final cables.
+
+1. Feed the iMac from the X32 and verify all 32 USB/card channels and their patching.
+2. Send Mxyzptlk's stereo program output over HDMI to a dedicated ATEM HDMI
+   input. Set that display output to the ATEM's exact 1080p format and frame
+   rate so the ATEM remains locked to the signal.
+3. Send the ATEM program to the Dell/OBS over the ATEM's USB connection.
+4. Use the iMac's built-in headphone output as Mxyzptlk's separate monitor
+   output.
+5. Keep the existing Scarlett source available in OBS as a muted standby.
+   Switch between the primary and standby sources; do not sum both versions of
+   the same mix, because their latency and clocks will differ.
+
+In ATEM Software Control, set the iMac HDMI input's audio to **On**, not
+**AFV**, so changing the selected video source cannot unexpectedly mute the
+mix.
+
+If the main mixer has only one suitable analog output, use a proper isolated
+split or separate mixer outputs. Do not passively Y-split balanced outputs or
+combine computer outputs into one interface input.
+
+## App Setup
+
+- Select the exact input device and confirm the expected channel count.
+- Select the ATEM/HDMI device as **Program Output**.
+- Select the built-in headphone device as **Monitor Output**.
+- Do not select the same device for program and monitor.
+- Prefer 48 kHz throughout the mixer, macOS devices, ATEM, and OBS.
+- Leave the limiter ceiling at the safe default of -1 dB unless there is a
+  measured reason to change it.
+- Start in PFL mode. With no Solo active, the monitor is the complete final
+  program mix. A Solo changes only the monitor path and never the program.
+- Save a named profile after routing, channel processing, and labels are
+  verified. Solo selections are intentionally not saved.
+- Keep playback monitor-only unless deliberately sending recorded material to
+  the stream. Playback needs a running program device even when program audio
+  is silenced, because that output clocks the engine.
+- For each effect in use, prepare an unused send bus in Effects. This removes its dry
+  Main LR route. Verify channel sends, the bus fader/mute, and the return level;
+  save the service profile after listening to speech as well as music.
+
+## Recording and Remix Acceptance
+
+- Choose an existing recording folder on the mounted drive in Utility. If the
+  drive is missing the app refuses to create a substitute. Allow about 22 GB/hour for 32 input
+  tracks at 48 kHz, plus exports and free-space headroom. Use a local drive that
+  passes the sustained-write test; the app reports disk errors but does not
+  currently reserve space or predict a full disk.
+- Record identifiable signals on all 32 X32 channels. Confirm track identity,
+  shared start/end frames, no drift, and an uninterrupted timeline across an
+  hourly segment boundary. Verify app faders, mutes, EQ, and input recovery fades
+  do not alter the raw captured samples.
+- Stop and reopen the session in Library → Recordings. Confirm playback starts
+  paused, disconnects live input, and is inaudible on the program until explicitly
+  enabled. Check pause, seek, A/B loop, EOF, headphone monitoring, and return-live.
+- Save a remix, reopen it, and confirm processing and routing are retained while
+  the original source WAVs are unchanged. Export and listen to the stereo file
+  in an independent player, including the beginning, ending, and effect tails.
+- Test a slow/full/disconnected recording drive using disposable test sessions.
+  Failure must be visible and must not stop the live program. Recover the session
+  and confirm it exposes only the aligned, continuous portion that was saved.
+- Kill only the WebView during capture: recording and program audio must keep
+  running and reappear with the correct status after UI recovery. Separately
+  test a whole-process interruption on a disposable capture, then use Recover.
+- Close during an export; cancellation must finalize its partial files. Starting
+  another export must create a new destination, never replace source tracks.
+- Export/import a named profile. Import must not change the current mix or device
+  selection, and a conflicting profile name must require a different name.
+
+## Before Every Service
+
+- Launch the release build, not the Vite development server.
+- Confirm Input, Program Output, and Monitor Output all report **Running**.
+- Confirm the selected device names are the intended physical devices.
+- Play a known stereo left/right identification file through the full path.
+- Confirm OBS is set to 48 kHz and receives both left and right channels from
+  the ATEM.
+- Confirm the Scarlett standby source reaches OBS, then mute it again.
+- Move a fader, pan a source, toggle mute, and Solo a channel while listening
+  for clicks and confirming Solo does not alter the OBS program.
+- Recall the service profile and verify the visible state matches the heard
+  state.
+- Check that the log folder opens from the app.
+- Confirm Live mode, the intended recording drive, and sufficient free space.
+  If recording, start a brief test, stop/finalize it, and confirm all tracks appear.
+
+## Fault Checks Before First Live Use
+
+Run each check while audio is passing:
+
+- Disconnect and reconnect the ATEM/HDMI program device. The app must show the
+  failure, retry only that exact device, recover, and fade audio back in.
+- Disconnect and reconnect the input interface. The program must fail safe,
+  show the error, and recover without selecting an unrelated device.
+- Disconnect the headphone device. Program audio must continue unchanged.
+- Power-cycle the ATEM and input interface.
+- Put the iMac to sleep and wake it only during testing; do not allow automatic
+  sleep during a service.
+- Close and reopen the app and confirm the last session and named profiles are
+  intact.
+- Force a WebView/UI termination during a test. Audio must continue, the UI
+  must reload and rehydrate from Rust, and the recovery notice must appear.
+
+## Soak Gate
+
+On the actual Intel iMac, run the release build with all 32 inputs and realistic
+DSP, effects, meter, and RTA activity for at least eight hours. Include a full
+service-length multitrack capture and a separate playback/remix/export session.
+
+Record memory and CPU at launch, 30 minutes, two hours, and eight hours. Pass
+only if:
+
+- the WebView memory reaches a stable operating range instead of growing
+  without a floor;
+- there are no WebView termination/recovery events;
+- audio has no clicks, dropouts, accumulating latency, or channel swap;
+- input, program, and monitor status remain Running;
+- logs contain no repeated overflow, underflow, or recovery loop.
+- recording progress remains current, the disk queue never overflows, and saved
+  files have the expected aligned length.
+
+React Scan is intentionally enabled in release builds at the project owner's
+request. Keep it enabled during this soak so the test matches the deployed
+application.
+
+For unattended sampling, identify the mixer PID and **its own** WebContent PID
+in Activity Monitor (not a Safari tab). In Terminal, run
+`sh scripts/soak.sh MIXER_PID WEB_CONTENT_PID service-soak.csv` from the project
+or rehearsal folder. Use actual numeric PIDs. No Node or developer tools are
+required. It creates a new CSV and ends after eight hours or if either process
+disappears, without touching audio. RSS is resident memory, not proof of a
+leak; compare trends across equivalent mixer workloads. A clean CSV alone is
+not a substitute for listening and checking the saved recording.
+
+## Known Release Gates
+
+- Build a fresh native x86_64 release artifact from the validated source. A
+  cross-target compiler check is not an installed Intel runtime test. Verify
+  signing, hardened-runtime settings, and the audio-input entitlement on that
+  actual artifact; internal ad-hoc builds are not notarized distribution builds.
+- Confirm the exact iMac model, macOS version, installed Safari/WebKit, ports,
+  and HDMI adapter. The bundle requires macOS 11+, and the UI needs at least
+  [Safari 16.4's rendering features](https://tailwindcss.com/docs/compatibility);
+  a stock install of Big Sur alone is not sufficient. Apple provided
+  [Safari 16.4 for Big Sur and Monterey](https://support.apple.com/en-us/102843).
+- Verify the confirmed X32 feed exposes all 32 channels on the real iMac; confirm
+  the Scarlett model and separate standby routing.
+- Install and test a native x86_64 build on the real Intel iMac.
+- Sign and notarize the release artifact before distributing it outside the
+  team.
+- React Scan ships locally and stays enabled. Check a cold launch with Wi-Fi
+  disconnected, including the meters and a control change. CSP hardening and
+  target-WebKit validation remain separate from bundling (see `SECURITY.md`).
+- The current limiter is a stereo-linked lookahead sample-peak limiter with
+  headroom; it is not a certified true-peak broadcast limiter.
+- Resampling uses a fixed-memory, band-limited filter with approximately
+  1.2–1.3 ms lookahead at the intended 44.1/48/96 kHz rates. Its improved rejection
+  costs more CPU than the old cubic interpolation; measure the complete workload
+  on the Intel iMac. Native 48 kHz device operation remains the intended setup.
+- Rehearse the chosen reverb, delay and chorus settings. Check that bypass,
+  post-fader sends and returns behave correctly when switching between music
+  and speech. Use OBS for a stereo reference recording.
+- Visual checks on the target WebKit/display and the memory soak remain open.
+  Subscription cleanup and recovery changes are not proof that the reported
+  WebView memory-growth/crash problem is completely fixed.
