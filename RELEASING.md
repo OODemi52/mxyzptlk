@@ -8,8 +8,8 @@ and memory sampler. The DMG is an alternative installer containing the same app.
 The iMac needs macOS 11 or newer with Safari/WebKit 16.4 or newer. Check the
 actual machine before relying on it.
 
-The current builds use ad-hoc signatures. Gatekeeper may block downloads. Keep
-system security enabled. For distribution to other Macs, configure and verify
+The current builds use ad-hoc signatures. If macOS blocks the app, see the
+[first-launch instructions](MAC_INSTALL.md). For wider distribution, configure and verify
 Developer ID signing and Apple notarization first. Review [signing and audio
 permissions](SECURITY.md) and [Tauri's macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 A successful build leaves the hardware rehearsal and soak checks open.
@@ -55,7 +55,8 @@ Before making the source or packages public, check the [icon source and permissi
    from `package.json`. The Rust crates keep their internal versions.
 5. Merging the release PR creates the version tag and a **draft**. Both builds
    run from that tag. Only after both pass does the attachment job check both
-   manifests and upload the six files to the draft. For a transient failure,
+   manifests, upload the six files and include the tagged version of
+   [MAC_INSTALL.md](MAC_INSTALL.md) in the draft. For a transient failure,
    rerun the failed jobs in the original workflow run.
 
 Before publishing, review the changelog, identify the previous working build,

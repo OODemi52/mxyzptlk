@@ -3,13 +3,13 @@
 For a headset-only demo or a test with the iMac's headphone jack, start with
 [HEADSET_DEMO.md](HEADSET_DEMO.md). The steps below cover HDMI to the ATEM.
 
-This is an internal release candidate, not a tested replacement for the current
-Sunday signal path. Keep the Scarlett path working throughout rehearsal.
+Keep the Scarlett path working throughout rehearsal. Test the complete signal
+path before using Mxyzptlk for a service.
 
 1. Unzip the kit on the iMac. Move **Mxyzptlk.app** into Applications and open
-   it. This build is ad-hoc signed, not notarized. Do not disable system
-   security to install it. Note the iMac model, macOS version and installed
-   Safari version; see the compatibility floor in **PRODUCTION_CHECKLIST.md**.
+   it. If macOS blocks the app, follow the [first-launch instructions](MAC_INSTALL.md).
+   Note the iMac model, macOS version and installed Safari version. See the
+   compatibility requirements in **PRODUCTION_CHECKLIST.md**.
 2. In **Setup**, select the X32 as input, HDMI to the ATEM as program output,
    and headphones as monitor. Grant macOS audio-input access when prompted.
    Check that all three devices say **Running** and Utility shows **32 input

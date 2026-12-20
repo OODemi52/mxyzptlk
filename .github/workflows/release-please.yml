@@ -53,3 +53,12 @@ jobs:
             sha256sum -c "Mxyzptlk-$platform-$TAG.sha256"
           done
           gh release upload "$TAG" --clobber ./*.dmg ./*.zip ./*.sha256
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GH_REPO/contents/MAC_INSTALL.md?ref=$TAG" > install.md
+          test -s install.md
+          gh release view "$TAG" --json body --jq '.body // ""' > notes.md
+          if ! grep -Fxq "$(head -n 1 install.md)" notes.md; then
+            printf '\n' >> notes.md
+            cat install.md >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi

@@ -14,7 +14,8 @@
   <a href="./docs/media/tour.gif">GIF</a> &nbsp; · &nbsp;
   <a href="#inside-the-mixer">Screenshots</a> &nbsp; · &nbsp;
   <a href="./HEADSET_DEMO.md">Headset demo</a> &nbsp; · &nbsp;
-  <a href="./RELEASING.md">Mac builds</a>
+  <a href="https://github.com/OODemi52/mxyzptlk/releases/latest">Download for Mac</a> &nbsp; · &nbsp;
+  <a href="./MAC_INSTALL.md">First launch</a>
 </p>
 
 Drums can fill a sanctuary even when their faders are barely up. On a stream
@@ -43,7 +44,8 @@ version of the console. Both use simulated audio levels.
 
 ## Try it at rehearsal
 
-1. Follow the [Mac build guide](./RELEASING.md). The current builds are ad-hoc signed.
+1. [Download the ZIP for your Mac](https://github.com/OODemi52/mxyzptlk/releases/latest)
+   and follow the [first-launch instructions](./MAC_INSTALL.md) if macOS blocks the app.
 2. Start with the [USB headset demo](./HEADSET_DEMO.md) and leave the service feed connected.
 3. For a separate stream and headphone mix, choose different **Program Output**
    and **Monitor Output** devices. Check that Solo changes only the headphones.
@@ -64,5 +66,5 @@ recovery, effects and saved profiles.
 
 ## Project notes
 
-[Development and roadmap](./docs/development.md) ·
+[Mac build guide](./RELEASING.md) · [Development and roadmap](./docs/development.md) ·
 [Performance tests](./PERFORMANCE_NOTES.md) · [Icon artwork](./assets/ICON.md)

@@ -37,7 +37,7 @@ trap 'rm -r -- "$stage"' EXIT
 kit="$stage/Mxyzptlk $model Rehearsal"
 mkdir -p "$kit/scripts"
 ditto "$app" "$kit/Mxyzptlk.app"
-cp HEADSET_DEMO.md REHEARSAL.md PRODUCTION_CHECKLIST.md "$kit/"
+cp MAC_INSTALL.md HEADSET_DEMO.md REHEARSAL.md PRODUCTION_CHECKLIST.md "$kit/"
 cp scripts/soak.sh "$kit/scripts/"
 ditto -c -k --sequesterRsrc --keepParent "$kit" "$stage/$name.zip"
 ditto -x -k "$stage/$name.zip" "$stage/check"
