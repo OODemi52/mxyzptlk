@@ -137,6 +137,9 @@
   border-bottom: 1px solid var(--edge);
 }
 #root .screen-tabs .screen-tab {
+  /* A canceled tab transition can keep a detached panel alive in WebKit.
+     Change the display state in the same frame as the selection. */
+  transition: none;
   min-width: 0;
   flex: 1 1 0;
   height: 2.1rem;

@@ -247,6 +247,7 @@ function AnalyzerPlot({
       canvas.removeEventListener("focus", schedule);
       canvas.removeEventListener("blur", leave);
       canvas.removeEventListener("keydown", move);
+      canvas.width = canvas.height = 0;
     };
   }, [kind, index, mode, hold, rate]);
 

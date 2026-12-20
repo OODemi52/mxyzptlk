@@ -151,6 +151,8 @@
   box-shadow: none;
 }
 .label-editor input {
+  /* The editor can close before the library's focus transition completes. */
+  transition: none;
   text-transform: none;
   letter-spacing: 0;
   outline: 0;
@@ -322,6 +324,12 @@
 }
 .label-backdrop[data-slot] {
   background: #04050899;
+}
+/* Cancel can unmount the entire icon grid during its entrance. Interruption
+   of either keyframe leaves that grid attached to WebKit's animation state. */
+.label-backdrop,
+.label-backdrop .modal__container {
+  animation: none;
 }
 .label-backdrop .label-dialog {
   padding: 0;

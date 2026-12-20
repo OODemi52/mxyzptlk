@@ -60,6 +60,7 @@ export const Spectrum = memo(function Spectrum({ kind, index }: Pick<EqTarget, "
       obs.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", schedule);
+      el.width = el.height = 0;
     };
   }, [index, kind]);
   return <canvas className="eq-spectrum" aria-hidden="true" ref={ref} />;

@@ -291,6 +291,9 @@ export function MeterGrid({
       canvas.removeEventListener("click", click);
       canvas.removeEventListener(CLEAR_METER_PEAKS, clearPeaks);
       cancelAnimationFrame(frame);
+      // WebKit can keep a detached node alive well past a screen change.
+      // Give the backing store back now, even if the wrapper survives.
+      canvas.width = canvas.height = 0;
     };
   }, [count, kind, level, tap, units]);
 

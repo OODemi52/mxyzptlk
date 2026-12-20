@@ -60,6 +60,20 @@ WebKit sweep at 1920×1080 delivered all 96 gain updates with one and with 32
 moving inputs. Input timings in `scripts/bench-meters.cjs` include Playwright
 pacing and a simulated receiver. They do not measure audio latency.
 
+Repeatedly dismissing a screen while its CSS transition was running also
+kept removed controls alive in WebKit. The console tabs and label editor
+now update immediately. The EQ and meter views release canvas storage on
+cleanup. `scripts/check-screen-lifetime.cjs` keeps a reference across each
+screen change to verify that the old buffers have been released.
+
+In a separate system WKWebView probe, 145 rapid icon-picker open/cancel
+cycles left 145 native fieldsets and 290 CSS animations after a four-second
+pause. With the picker entrance effects removed, the same test left one
+fieldset and no CSS animations. WebContent RSS at the end went from
+292 MiB to 235 MiB. This used simulated devices in an offscreen test
+window. Heap counts and RSS measure different things. Recheck memory on the
+actual machine across a full rehearsal, including rapid screen changes.
+
 For a deployment test, use the [production checklist](PRODUCTION_CHECKLIST.md)
 and `scripts/soak.sh`. Keep a **Report** snapshot before and after the test,
 plus Activity Monitor readings for the app, WebContent and GPU processes.
