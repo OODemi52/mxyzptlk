@@ -53,8 +53,9 @@ Before making the source or packages public, check the [icon source and permissi
    for 14 days. It launches the packaged app on hosted runners with temporary
    settings and waits for the mixer to report ready. The Intel launch needs
    Rosetta on an ARM runner. Check the job log for a skipped launch. The
-   Apple Silicon job also runs the production WebKit tests with simulated
-   input. Neither check exercises the actual iMac and USB devices.
+   two jobs split the production WebKit suites with simulated input. Both
+   must pass for full coverage. Run `npm run test:webkit` locally to run
+   all suites together. Neither check exercises the actual iMac and USB devices.
    For the iMac, download the artifact ending in
    `x86_64-apple-darwin` and extract the outer archive to find the kit and DMG.
 4. Use conventional commit types such as `feat`, `fix` and `perf` on main.
