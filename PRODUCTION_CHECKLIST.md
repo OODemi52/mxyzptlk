@@ -5,41 +5,40 @@ software build is necessary, but the app is not cleared for live use until the
 target Intel iMac, its installed macOS/WebKit version, and the real audio
 devices pass the hardware checks below.
 
-## Recommended Signal Path
+## Choose the signal path before rehearsal
 
-Keep the existing Dell/Scarlett path as an independent standby path whenever
-possible.
+Keep the regular feed on air while testing. Identify all 32 channels arriving
+from the X32 card on the iMac. If the mapping already works, leave it in place.
 
-The confirmed input is the X32's 32-channel feed to the iMac. The Scarlett is
-part of the existing standby path, not the source for this app's individual
-instrument/microphone channels. Confirm the exact iMac, macOS, and output adapter
-before choosing the release artifact and final cables.
+1. **Headset check.** Choose the wired USB headset as **Program**. Disarm
+   **Monitor**. Start at low volume and check speech, music and a mute. Solo is
+   audible only on a separate Monitor. Leave the regular Dell feed untouched.
+2. **Stereo line test.** Off air, photograph the current Scarlett settings and
+   cabling. Only proceed if both inputs can be freed together. With the path
+   muted and gains low, connect the Mac's 3.5 mm stereo headphone jack to the two
+   ¼-inch line inputs with a stereo TRS to dual TS cable. Use the jack for
+   **Program** and the wired USB headset for **Monitor**. Record the Scarlett
+   stereo pair on the Dell with OBS Mono off. Verify left and right separately.
+   Restore both original connections, settings and audio after the test.
+3. **HDMI alternative.** To keep both Scarlett inputs available, try **Program**
+   over HDMI to a spare ATEM input and **Monitor** on the USB headset. Match
+   the ATEM video format and choose **On** for the HDMI audio channel so camera
+   cuts leave the mix audible. Check the USB feed in OBS on the Dell.
 
-1. Feed the iMac from the X32 and verify all 32 USB/card channels and their patching.
-2. Send Mxyzptlk's stereo program output over HDMI to a dedicated ATEM HDMI
-   input. Set that display output to the ATEM's exact 1080p format and frame
-   rate so the ATEM remains locked to the signal.
-3. Send the ATEM program to the Dell/OBS over the ATEM's USB connection.
-4. Use the iMac's built-in headphone output as Mxyzptlk's separate monitor
-   output.
-5. Keep the existing Scarlett source available in OBS as a muted standby.
-   Switch between the primary and standby sources; do not sum both versions of
-   the same mix, because their latency and clocks will differ.
-
-In ATEM Software Control, set the iMac HDMI input's audio to **On**, not
-**AFV**, so changing the selected video source cannot unexpectedly mute the
-mix.
-
-If the main mixer has only one suitable analog output, use a proper isolated
-split or separate mixer outputs. Do not passively Y-split balanced outputs or
-combine computer outputs into one interface input.
+See the [headset demo and wiring checks](HEADSET_DEMO.md) for details.
+Choose one source at a time in OBS. Two copies of the mix can have different
+latency. Before a live changeover, verify a working fallback and rehearse the
+switch. A Scarlett with both inputs repatched cannot carry the usual standby
+feed at the same time.
 
 ## App Setup
 
 - Select the exact input device and confirm the expected channel count.
-- Select the ATEM/HDMI device as **Program Output**.
-- Select the built-in headphone device as **Monitor Output**.
-- Do not select the same device for program and monitor.
+- Check the selected Program and Monitor for the chosen path. Monitor needs a
+  running Program and a separate device. Keep macOS alerts off both feeds.
+- Open **48 kHz** and check status, width and rates. After setup, press
+  **Mark now**. Inspect **Since mark** and **History** after each test.
+  Keep a **Report** snapshot with the build ID and rehearsal notes.
 - Prefer 48 kHz throughout the mixer, macOS devices, ATEM, and OBS.
 - Leave the limiter ceiling at the safe default of -1 dB unless there is a
   measured reason to change it.
@@ -56,7 +55,7 @@ combine computer outputs into one interface input.
 
 ## Recording and Remix Acceptance
 
-- Choose an existing recording folder on the mounted drive in Utility. If the
+- Choose an existing recording folder on the mounted drive in Recorder. If the
   drive is missing the app refuses to create a substitute. Allow about 22 GB/hour for 32 input
   tracks at 48 kHz, plus exports and free-space headroom. Use a local drive that
   passes the sustained-write test; the app reports disk errors but does not
@@ -88,9 +87,8 @@ combine computer outputs into one interface input.
 - Confirm Input, Program Output, and Monitor Output all report **Running**.
 - Confirm the selected device names are the intended physical devices.
 - Play a known stereo left/right identification file through the full path.
-- Confirm OBS is set to 48 kHz and receives both left and right channels from
-  the ATEM.
-- Confirm the Scarlett standby source reaches OBS, then mute it again.
+- Confirm OBS is set to 48 kHz and receives both sides of Program.
+- Confirm the standby source reaches OBS, then mute it again.
 - Move a fader, pan a source, toggle mute, and Solo a channel while listening
   for clicks and confirming Solo does not alter the OBS program.
 - Recall the service profile and verify the visible state matches the heard
@@ -101,14 +99,17 @@ combine computer outputs into one interface input.
 
 ## Fault Checks Before First Live Use
 
-Run each check while audio is passing:
+Run these checks off air at low volume with a known test signal.
 
-- Disconnect and reconnect the ATEM/HDMI program device. The app must show the
-  failure, retry only that exact device, recover, and fade audio back in.
+- For removable USB or HDMI Program, disconnect and reconnect the device.
+  The app should show the failure, retry only that device, and resume audio
+  once callbacks return. Test a headphone jack separately. macOS may move
+  audio to the speakers without changing the device identity. Verify the
+  physical destination by ear.
 - Disconnect and reconnect the input interface. The program must fail safe,
   show the error, and recover without selecting an unrelated device.
-- Disconnect the headphone device. Program audio must continue unchanged.
-- Power-cycle the ATEM and input interface.
+- Disconnect the separate Monitor device. Program must continue unchanged.
+- Power-cycle each interface in use during a dedicated equipment test.
 - Put the iMac to sleep and wake it only during testing; do not allow automatic
   sleep during a service.
 - Close and reopen the app and confirm the last session and named profiles are

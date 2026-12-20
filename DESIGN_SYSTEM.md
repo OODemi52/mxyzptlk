@@ -15,7 +15,11 @@ arrangement when adding features.
   or change the surrounding layout's size.
 - The main screen keys and shortcuts call `setActiveTab`, which also closes
   Utility or Mute Groups. Pressing the active overlay key again returns to
-  the previous screen.
+  the previous screen. Utility follows the selected processor or patch.
+  Recording and playback controls belong in Recorder.
+- **Shift+F** alternates between 8 strips with detail panels and 16 strips.
+  Preserve selection and Main LR in both views. In sends mode identify the
+  target, label send mutes and keep the exit visible in either layout.
 - Keep overviews and graphs in the console. Use the inspector for detailed
   controls for the selected strip, processor, band, or send. Changing screens
   or strips exits the temporary Monitor view. Mute group keys stay in place.
@@ -23,7 +27,7 @@ arrangement when adding features.
 ## Shared Style and Controls
 
 `src/styles/global.css` owns the palette, typography, HeroUI sizing adapters,
-fader treatment, and window transparency. Its `ink`, `ink-muted`, `panel`, and
+fader treatment, and explicit dark surfaces. Its `ink`, `ink-muted`, `panel`, and
 meter colors are the starting point for new UI. Do not add a second root
 background or new gradient behind the main regions.
 
@@ -40,6 +44,12 @@ background or new gradient behind the main regions.
 - Keep depth and lighting on the hardware keys. Use flat controls inside the
   display. `src/styles/console.css` defines the tabs, meters, and graphs.
   `src/styles/inspector.css` sizes the detail controls for the available space.
+- Reserve space for the longest live reading, including signed values and units.
+  Keep engineering units on the same line with tabular digits. Render names
+  as typed in the editor, strip and menus.
+- Reuse the shared menu, numeric entry and help components. Preserve the text
+  editing menu in fields. **Enter** accepts inline numbers and **Escape**
+  cancels. Validate the target and value again before sending a delayed edit.
 - Keep keyboard focus, accessible names, disabled states, and native pointer
   capture behavior. Do not trade away interaction behavior for styling.
 

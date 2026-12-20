@@ -1,6 +1,71 @@
 # Performance Notes
 
-## Meters page fader sweep (Dec 17, 2026)
+## Service workflow measurements (Dec 20, 2026)
+
+All measurements below used a development Mac with an M1 Max. The CPU,
+memory, latency and stability of the Intel iMac with real devices still
+need to be measured. Keep the existing feed available during rehearsal.
+
+### Reproduce the checks
+
+```sh
+npm ci
+npx --no-install playwright install webkit
+npm run build
+npm run test:webkit
+
+cd src-tauri
+cargo test --workspace --all-targets --locked
+cargo test --release --locked -p mxyzptlk_audio_engine --test render_load -- --ignored --nocapture
+cargo test --release --locked -p mxyzptlk_audio_engine measure_resampler_cpu -- --ignored --nocapture
+MXYZPTLK_SOAK_MINUTES=480 cargo test --release --locked -p mxyzptlk_audio_engine --test live_session -- --ignored --nocapture
+```
+
+### Live audio
+
+| Simulated check | Observation |
+| --- | --- |
+| 32 inputs, 16 buses, 48 kHz, 256 frames | Median time to render 10 seconds fell from 0.517 to 0.240 seconds dry, and from 0.766 to 0.492 seconds with 16 compressors and EQ. |
+| Input started 21.33 seconds before Program | 1,021,952 frames previously counted as dropped while nobody was reading. No dropped frames or stale queue on the new path. Raw recording has its own queue. |
+| Unequal and changing packet sizes | 192 combinations across input, Program and Monitor including 44.1/96 kHz cases passed the packet stress probes. |
+| Eight simulated hours at 48 kHz | 1,382,400,000 frames in about 25 minutes of wall time, with no rejected or trimmed input frames or input underruns. All three effects, active processing, sends, RTA, a changing source clock and 576,000 signal reads were included. |
+
+The paired render comparison alternated the old and new engine, with six
+measurements per version. Output checksums matched. The render benchmark
+omits effects, device callbacks and WebKit. A repeat on the review code
+took 0.250 seconds dry and 0.499 seconds with processing. The accelerated
+session also excludes Core Audio, disk, USB and the WebView. It cannot
+establish real-time deadline or hardware behavior.
+
+Input and Monitor adapt their queue targets to recent callback sizes.
+With 256-frame callbacks at 48 kHz the typical reserves are 1,024 frames
+for input (21.3 ms) and 576 for Monitor (12 ms). Larger packets need more
+reserve. These queue readings exclude the other sources of end-to-end
+latency. A device handoff discards old partial blocks to avoid replaying
+them. Expect a brief break during a switch.
+
+Use **48 kHz → Mark now** after setup to separate changes from the session
+totals. A drop counts frames. An underrun counts a failed read. A device
+overload counts a driver report and cannot be converted directly to lost
+frames. A single physical incident can affect more than one path. Direct
+sample-rate operation does not rule out corrections for device clock drift.
+
+### WebView
+
+The fader bank now repaints only lamps that cross a threshold. The glow
+switches with the lamp instead of animating shadows on every sample. RTA
+processing runs only for a visible spectrum. Meter pages use canvas and
+buttons, faders and labels keep their normal input behavior. A production
+WebKit sweep at 1920×1080 delivered all 96 gain updates with one and with 32
+moving inputs. Input timings in `scripts/bench-meters.cjs` include Playwright
+pacing and a simulated receiver. They do not measure audio latency.
+
+For a deployment test, use the [production checklist](PRODUCTION_CHECKLIST.md)
+and `scripts/soak.sh`. Keep a **Report** snapshot before and after the test,
+plus Activity Monitor readings for the app, WebContent and GPU processes.
+React Scan is opt-in during development and excluded from packaged builds.
+
+## Earlier meters page fader sweep (Dec 17, 2026)
 
 Each of the three rows now draws changed columns on one canvas. Signal snapshots
 schedule at most one repaint per row per frame. Moving a fader does not rebuild
@@ -21,26 +86,12 @@ These are UI timings. They exclude the Rust mixer, audio hardware and USB
 transport. Repeat the sweep during the iMac rehearsal and listen for dropouts
 while watching the input counters.
 
-To run the optional test from the project root, install Playwright separately.
-The script serves the production frontend on loopback, simulates moving input,
-gate and compressor levels, and checks keyboard inspection after resizing.
-Timing varies with load, so the assertions check behavior and report timing.
-
-```sh
-npm run build
-npm install --prefix .checkpoints/meter-test playwright@1.56.1
-.checkpoints/meter-test/node_modules/.bin/playwright install webkit
-NODE_PATH="$PWD/.checkpoints/meter-test/node_modules" node scripts/bench-meters.cjs
-```
-
 ## Console interaction checks
 
-After the build and WebKit setup above, run the console checks with the same
-simulated 32-channel input.
-
-```sh
-NODE_PATH="$PWD/.checkpoints/meter-test/node_modules" node scripts/check-console.cjs
-```
+After the production build and WebKit setup above, run an individual
+sweep with `node scripts/bench-meters.cjs` or the console checks with
+`node scripts/check-console.cjs`. Both serve the app on loopback and use
+a simulated input. Timing varies with load.
 
 At 1200 × 760 and 1920 × 1080 the test selects and drags EQ handles, checks
 numeric entry and cancellation, watches the analyzer update, toggles gate

@@ -2,9 +2,11 @@
 
 ## Rehearsal on the church iMac
 
-Choose the **Intel** ZIP. It includes the app, [headset demo](HEADSET_DEMO.md),
+Choose the **Intel** ZIP. It includes the app, [operator guide](OPERATOR_GUIDE.md), [headset demo](HEADSET_DEMO.md),
 [rehearsal steps](REHEARSAL.md), [production checklist](PRODUCTION_CHECKLIST.md)
-and memory sampler. The DMG is an alternative installer containing the same app.
+and memory sampler. **BUILD_INFO.txt** identifies the build and architecture.
+Keep it with **48 kHz → Report** when comparing results across builds.
+The DMG is an alternative installer containing the same app.
 The iMac needs macOS 11 or newer with Safari/WebKit 16.4 or newer. Check the
 actual machine before relying on it.
 
@@ -29,8 +31,9 @@ For Apple Silicon, install the `aarch64-apple-darwin` Rust target and run
 Cargo target directory. Move any previous output for the same version out of
 `artifacts/` before rebuilding. The scripts leave existing packages intact.
 
-The build checks the disk image, extracts the ZIP, and checks the executable
-architecture, app version, icon, signature and microphone permission. To verify
+The build checks for React Scan, verifies the disk image, extracts the ZIP,
+and checks the executable architecture, version, icon, signature and
+microphone permission. To verify
 a transferred kit, put the ZIP, DMG and matching checksum file together and run
 `shasum -a 256 -c Mxyzptlk-Intel-v0.1.0.sha256` in that folder using the version
 you downloaded.
@@ -47,7 +50,12 @@ Before making the source or packages public, check the [icon source and permissi
 3. Use **Actions → macOS builds → Run workflow** for a first test. That workflow
    also runs on pull requests to main and nightly. It runs frontend and native
    checks on macOS, builds the two Rust targets, and stores separate artifacts
-   for 14 days. For the iMac, download the artifact ending in
+   for 14 days. It launches the packaged app on hosted runners with temporary
+   settings and waits for the mixer to report ready. The Intel launch needs
+   Rosetta on an ARM runner. Check the job log for a skipped launch. The
+   Apple Silicon job also runs the production WebKit tests with simulated
+   input. Neither check exercises the actual iMac and USB devices.
+   For the iMac, download the artifact ending in
    `x86_64-apple-darwin` and extract the outer archive to find the kit and DMG.
 4. Use conventional commit types such as `feat`, `fix` and `perf` on main.
    [Release Please](https://github.com/googleapis/release-please-action)

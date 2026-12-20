@@ -17,7 +17,7 @@
 4. Choosing **Remix** disconnects live input. Playback opens
    paused and monitor-only. Sending playback to the program requires an explicit
    action. Use **Mixer** or **Effects** to adjust the same channel processing and
-   sends while playback continues. Utility holds transport and A/B loop controls.
+   sends while playback continues. **Recorder** holds transport and A/B loop controls.
 5. **Save remix** stores settings separately from the original capture. Stereo
    export uses a frozen copy of the current mix, includes an effect tail, and
    writes a new folder under the session's `exports` folder. Original tracks are
@@ -41,3 +41,25 @@ Changing a preset preserves routing, bypass and return level.
 Library → Profiles stores reusable mixes. Export/import transfers saved profiles
 without device selections or solos. Import adds a new profile and does not recall
 it or overwrite a name already in the library.
+
+## If the mixer starts in recovery
+
+The mixer can reopen saved devices after it restores the last session. A backup
+or older setup may predate a mute or routing change, so recovery leaves Input,
+Program and Monitor off. If no usable mix remains, Main and Monitor also start
+muted.
+
+1. Choose **Review profiles** to open Library → Profiles. Recall a known mix
+   if needed. Check the input patch, Main routes, levels and mutes before
+   selecting any devices.
+2. Keep the downstream level low. In Setup, select the intended input,
+   Program and separate headphone output again. Verify the signal in
+   headphones before bringing up the live feed.
+3. If a mix is missing, keep the devices off. Quit the app and copy every
+   `state-v1.json*` file from
+   `~/Library/Application Support/com.mxyzptlk.mixer/` to a safe folder
+   before further attempts. The `.bak` file holds the previous save when
+   available. Files ending in `.corrupt-…` preserve rejected settings for
+   inspection. Older installs may also have a copy in `com.mxyzptlk.app`
+   beside that folder. Keep these originals intact. Use a previously exported
+   profile with Library → Profiles → Import if you have one.

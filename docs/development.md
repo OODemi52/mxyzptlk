@@ -15,7 +15,9 @@ The live-mixing and record/remix workflows are implemented. A complete rehearsal
 - aligned, unprocessed multitrack WAV capture from the X32 input
 - recorded-session playback, seeking, A/B loops, saved remixes, and stereo export
 - independent stereo reverb, delay and chorus returns with per-effect bus routing
-- post-fader metering and on-demand RTA backed by the engine signal path
+- channel, bus, raw input, output and effect meters with on-demand RTA
+- 8 or 16 faders, sends on faders, editing menus, control tips and processing presets
+- per-path diagnostics, a soundcheck mark, recent events and a copyable report
 - macOS WebView termination detection and UI-only recovery while audio stays live
 
 The memory-growth report is open until a release build passes a sustained test on the iMac. Live stereo-reference capture and DAW-style editing are outside the current scope. Hardware-specific release
@@ -89,16 +91,20 @@ The app uses Tauri, React and a Rust audio engine. The
 [WebKit fader test](../PERFORMANCE_NOTES.md) simulates one and 32 active channels.
 
 See [input channel stability](../INPUT_CHANNEL_STABILITY_PLAN.md) for the history
-of the frame transport changes and the remaining drift and diagnostics work.
+of the frame transport changes. Check [performance notes](../PERFORMANCE_NOTES.md)
+for the current tests and hardware limits.
 
 ## Development Commands
 
 ```bash
+npm ci
 npm run dev
 npm run lint
 npm run typecheck
 npm test
 npm run build
+npx --no-install playwright install webkit
+npm run test:webkit
 npm run tauri dev
 
 cd src-tauri
@@ -106,5 +112,10 @@ cargo test --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo check --target x86_64-apple-darwin --locked
 ```
+
+The browser tests serve the production build on loopback and simulate the
+native bridge. For an optional development render trace, start Tauri with
+`MXYZPTLK_SCAN=1 npm run tauri dev`. The scan script stays outside the app's
+public assets. Leave tracing off for timing comparisons.
 
 See [the completion plan](../COMPLETION_PLAN.md) for the design rules and remaining checks.

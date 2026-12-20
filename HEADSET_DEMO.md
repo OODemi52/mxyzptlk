@@ -9,6 +9,12 @@ Keep the current service feed on air. Use the iMac as an independent listening s
 3. In **Setup → Output**, disarm Monitor Output if the headset is already assigned there. Select the USB headset as **Program Output**. Leave **Monitor Output** disarmed. Confirm Program is running. No analog cable or additional interface is needed for this test.
 4. Listen to a known source with Main LR and the channel unmuted and routed. Raise the headset volume gradually. Use the headset volume for listening level. The master fader changes the mix itself.
 5. Solo, PFL/AFL and the Monitor knob belong to a separate monitor device. They will not change what you hear on Program. If the headset offers only a mono output, the app folds the stereo mix to mono. Check left and right separately on a stereo device later. Check the device format in [Audio MIDI Setup](https://support.apple.com/guide/audio-midi-setup/set-up-audio-devices-ams59f301fda/mac).
+6. Click **48 kHz** and choose **Mark now** once Program is stable. Run a song and speech. Check **Since mark** for new interruptions. **Report → Copy report** saves a text snapshot to your clipboard for testing notes.
+
+If the mix seems quiet, compare **Home → Config** before trim, **Home** before
+and after the fader, then **Meters → I/O** at Program. If Program already has
+good level, check the Mac and headset volume before raising the master.
+See [Trace a quiet signal](OPERATOR_GUIDE.md#trace-a-quiet-signal).
 
 ## Make a one-minute proof recording
 
@@ -21,7 +27,7 @@ On macOS 13 or newer with OBS 30 or newer, add **macOS Audio Capture** in a sepa
 
 Stop recording and listen to the saved file. If you hear an unaffected second copy of the mic, check for a duplicate OBS source. If the app input keeps reporting new dropped frames or the audio breaks up, log the time and repeat the test before relying on this path.
 
-**Utility → Record inputs** captures the incoming tracks before mixer processing. It is useful for rehearsing a remix later. It will not capture these live fader moves.
+**Recorder → Record inputs** captures the incoming tracks before mixer processing. It is useful for rehearsing a remix later. It will not capture these live fader moves.
 
 ## Test the Dell with the split cable
 
@@ -30,7 +36,7 @@ The church Scarlett has two inputs and the regular feed uses both. Leave that fe
 Photograph the current cabling, input modes and gain settings before a changeover. Mute the path and turn the levels down before changing cables. After the test, restore both original inputs and verify a local recording with the normal setup.
 
 1. Check the cable. The 3.5 mm stereo TRS plug typically has two insulating rings. Each ¼-inch mono TS plug has one. Connect the small plug to the iMac headphone output and the left and right plugs to separate line inputs. See [Focusrite's wiring diagram](https://support.focusrite.com/hc/en-gb/articles/115003835145-Connecting-TVs-Consoles-or-other-devices-to-your-interface).
-2. Start with the iMac headphone volume and both input gains low. Select **Line** on each input and turn **Inst** off. In **Setup → Output**, assign the iMac headphone jack to **Program Output** and the wired USB headset to **Monitor Output**. Send macOS alerts elsewhere.
+2. Start with the iMac headphone volume and both input gains low. Select **Line** on each input and turn **Inst** off. In **Setup → Output**, assign the iMac headphone jack to **Program Output** and the wired USB headset to **Monitor Output**. Send macOS alerts elsewhere. The title bar headset menu can take the current system default once. Check the displayed destination before switching.
 3. In a local OBS test, select the stereo pair and keep the existing service source out of the recording. Gradually raise the iMac output, matching left and right gain and leaving room for loud passages. If the signal buzzes, try a shorter cable or the HDMI route. If peaks distort, turn down the source and recheck the input gains.
 4. Pan a test channel left and right, restore center, then Solo another channel. Listen back for separate left and right, clean peaks, a quiet pause, and no change in the recording during Solo. The USB headset should follow Solo.
 

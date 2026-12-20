@@ -12,13 +12,13 @@ path before using Mxyzptlk for a service.
    compatibility requirements in **PRODUCTION_CHECKLIST.md**.
 2. In **Setup**, select the X32 as input, HDMI to the ATEM as program output,
    and headphones as monitor. Grant macOS audio-input access when prompted.
-   Check that all three devices say **Running** and Utility shows **32 input
-   tracks**. Start with the intended 48 kHz setup.
+   Check that all three devices say **Running** and Recorder shows **32 input
+   tracks**. Click **48 kHz → Mark now** once the paths are stable.
 3. During rehearsal, with OBS recording locally rather than streaming, check
    left/right identification through the ATEM and listen to that recording.
    Verify faders and mute change the program, while Solo changes only the
    headphones. Test the Scarlett changeover without summing both sources.
-4. In **Utility**, choose an existing folder on the recording disk and record
+4. In **Recorder**, choose an existing folder on the recording disk and record
    identifiable inputs. Allow about 22 GB/hour at 32 channels/48 kHz, plus
    headroom. Stop and finalize. After the live rehearsal, open the session in
    **Library → Recordings**, remix in headphones, export stereo, and listen in
@@ -27,7 +27,11 @@ path before using Mxyzptlk for a service.
    **PRODUCTION_CHECKLIST.md**. The optional `scripts/soak.sh` in this kit
    samples both native and WebView processes without installing anything.
 
-**Go/no-go:** Keep the existing path primary until the final OBS recording,
+Save **48 kHz → Report → Copy report** with your testing notes and the
+**BUILD_INFO.txt** from this kit. The [operator guide](OPERATOR_GUIDE.md)
+explains the device readings and how to trace a quiet channel.
+
+Keep the existing path primary until the final OBS recording,
 raw tracks, monitor isolation, reconnection and soak all pass on the actual
 system. If a check fails, keep the app logs, soak CSV and a short test capture;
 those identify which part of the chain needs work.

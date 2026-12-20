@@ -23,6 +23,11 @@ for suffix in zip dmg sha256; do
   fi
 done
 
+revision=$(git rev-parse --short=12 HEAD 2>/dev/null || printf 'unversioned')
+if [ "$revision" != unversioned ] && [ -n "$(git status --porcelain)" ]; then
+  revision="$revision (local changes)"
+fi
+export VITE_MIXER_BUILD="v$version · $model · $revision"
 CI=true npm run tauri -- build --target "$target" --bundles app,dmg -- --locked
 if find dist -iname '*react-scan*' | grep -q . || grep -riqE '(react-scan|auto\.global\.js|react-grab\.com)' dist; then
   echo "React Scan must stay out of release assets." >&2
@@ -41,10 +46,12 @@ trap 'rm -r -- "$stage"' EXIT
 kit="$stage/Mxyzptlk $model Rehearsal"
 mkdir -p "$kit/scripts"
 ditto "$app" "$kit/Mxyzptlk.app"
-cp MAC_INSTALL.md HEADSET_DEMO.md REHEARSAL.md PRODUCTION_CHECKLIST.md "$kit/"
+printf 'Mxyzptlk %s\nTarget %s\n' "$VITE_MIXER_BUILD" "$target" > "$kit/BUILD_INFO.txt"
+cp MAC_INSTALL.md OPERATOR_GUIDE.md HEADSET_DEMO.md REHEARSAL.md PRODUCTION_CHECKLIST.md "$kit/"
 cp scripts/soak.sh "$kit/scripts/"
 ditto -c -k --sequesterRsrc --keepParent "$kit" "$stage/$name.zip"
 ditto -x -k "$stage/$name.zip" "$stage/check"
+cmp "$kit/BUILD_INFO.txt" "$stage/check/${kit##*/}/BUILD_INFO.txt"
 app="$stage/check/${kit##*/}/Mxyzptlk.app"
 plist="$app/Contents/Info.plist"
 test "$(lipo -archs "$app/Contents/MacOS/mxyzptlk")" = "$cpu"
