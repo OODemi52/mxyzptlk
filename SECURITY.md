@@ -2,18 +2,16 @@
 
 ## WebView trust boundary
 
-React Scan intentionally runs on every launch, including release builds. Its
-version-pinned browser script and license ship in `public/vendor`; startup
-does not fetch code from a CDN. A frontend test verifies the artifact's SHA-256
-and that it loads before React. Review the artifact and update both the license
-and pin when upgrading: bundled third-party code has the same IPC access as the UI.
+Release and ordinary development builds start without React Scan. To diagnose
+renders, run `MXYZPTLK_SCAN=1 npm run tauri dev`. Only the development server
+can inject this local script. The pinned file and license live in `scripts/vendor`,
+outside the packaged assets. Verify the SHA-256 test and review both files on
+upgrades. As with other WebView code, the debugger can access IPC and may
+contact third parties during use.
 
-The application keeps `app.security.csp` unset for now. The required React Scan
-bundle injects inline styles and contacts `https://www.react-grab.com`, so a policy
-must deliberately permit more than the application-owned assets and IPC transport.
-Add a CSP only with a WebView integration test on the target macOS versions that
-proves startup, IPC, injected diagnostics styles, and React Scan networking all
-remain functional; a partially validated policy could recreate a blank UI.
+The application keeps `app.security.csp` unset for now. Test a proposed policy
+against startup, IPC and application styles in the installed WebView on each
+target macOS version. Development tools may need a separate policy.
 
 Tauri capabilities are still kept least-privilege. The main window has only the
 two window commands required by its custom drag region and permission to open the

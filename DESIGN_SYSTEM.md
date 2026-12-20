@@ -64,7 +64,8 @@ background or new gradient behind the main regions.
   Share reusable visual controls in `src/components/ui`, not duplicated pages.
 - Keep meter/RTA/progress subscriptions in leaf components. Reuse shared
   timers and status query caches; always clean up on unmount and pause hidden
-  visual work. Keep React Scan available for visual debugging.
+  visual work. Use `MXYZPTLK_SCAN=1 npm run tauri dev` for opt-in React Scan
+  debugging. Leave instrumentation out of release packages.
 - Use the tracked write queue for gestures and the mixer transaction barrier
   for profile/source changes. Rehydrate from Rust after an operation fails.
 - Test behavior and units. For styling changes, inspect the actual WebView at

@@ -92,7 +92,7 @@ cargo test --release --offline -p mxyzptlk_audio_engine measure_resampler_cpu --
 
 No long-run WebView heap profile or target-hardware soak has been completed for
 this pass. These changes remove known lifetime/buffering hazards; they do not
-establish that the reported UI-only crash is fixed. Keep React Scan enabled,
+establish that the reported UI-only crash is fixed. Use a release build,
 record WebView and Rust-process memory separately, and use the release gates in
 `PRODUCTION_CHECKLIST.md` before deployment.
 
@@ -171,8 +171,8 @@ ideas to revisit later as the app grows.
 7) **Render instrumentation overhead**
    - React StrictMode intentionally double-invokes renders in dev. Tools like
      React Scan will show more re-renders than an uninstrumented build.
-   - React Scan is intentionally enabled in release builds by owner request, so
-     production soak tests must leave it enabled and include its real overhead.
+   - `MXYZPTLK_SCAN=1 npm run tauri dev` opts into React Scan for debugging.
+     Run any comparison with the packaged, uninstrumented build as well.
 
 8) **Battery / power draw**
    - On a laptop, this app will consume more power than a typical desktop app.

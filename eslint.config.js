@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
     {
-        ignores: [".vite", "dist", "src-tauri/target", "public/vendor"],
+        ignores: [".vite", "dist", "src-tauri/target", "scripts/vendor", "artifacts"],
     },
     {
         files: ["**/*.{ts,tsx}"],

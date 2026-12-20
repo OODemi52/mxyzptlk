@@ -132,8 +132,8 @@ impl SessionReader {
             track
                 .read_exact(bytes)
                 .map_err(|error| format!("Cannot read recording track {}: {error}", channel + 1))?;
-            for (index, bytes) in bytes.chunks_exact(4).enumerate() {
-                let value = f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            for (index, bytes) in bytes.as_chunks::<4>().0.iter().enumerate() {
+                let value = f32::from_le_bytes(*bytes);
                 self.cache[index * channels + channel] =
                     if value.is_finite() { value } else { 0.0 };
             }

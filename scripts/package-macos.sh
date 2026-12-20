@@ -24,6 +24,10 @@ for suffix in zip dmg sha256; do
 done
 
 CI=true npm run tauri -- build --target "$target" --bundles app,dmg -- --locked
+if find dist -iname '*react-scan*' | grep -q . || grep -riqE '(react-scan|auto\.global\.js|react-grab\.com)' dist; then
+  echo "React Scan must stay out of release assets." >&2
+  exit 1
+fi
 bundle="src-tauri/target/$target/release/bundle"
 app="$bundle/macos/Mxyzptlk.app"
 set -- "$bundle/dmg/Mxyzptlk_${version}_"*.dmg

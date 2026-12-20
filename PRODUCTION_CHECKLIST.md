@@ -134,9 +134,8 @@ only if:
 - recording progress remains current, the disk queue never overflows, and saved
   files have the expected aligned length.
 
-React Scan is intentionally enabled in release builds at the project owner's
-request. Keep it enabled during this soak so the test matches the deployed
-application.
+Use the uninstrumented packaged app for this soak. React Scan is available
+only during development via `MXYZPTLK_SCAN=1 npm run tauri dev`.
 
 For unattended sampling, identify the mixer PID and **its own** WebContent PID
 in Activity Monitor (not a Safari tab). In Terminal, run
@@ -163,8 +162,8 @@ not a substitute for listening and checking the saved recording.
 - Install and test a native x86_64 build on the real Intel iMac.
 - Sign and notarize the release artifact before distributing it outside the
   team.
-- React Scan ships locally and stays enabled. Check a cold launch with Wi-Fi
-  disconnected, including the meters and a control change. CSP hardening and
+- Confirm the release contains no debugger script. Check a cold launch with
+  Wi-Fi disconnected, including meters and a control change. CSP hardening and
   target-WebKit validation remain separate from bundling (see `SECURITY.md`).
 - The current limiter is a stereo-linked lookahead sample-peak limiter with
   headroom; it is not a certified true-peak broadcast limiter.

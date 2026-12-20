@@ -36,13 +36,18 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy --target "${{ matrix.target }}"
           rustup default stable
       - run: npm ci
-      - name: Check the UI and test the Rust workspace on the host
+      - name: Lint and typecheck the UI
         run: |
           npm run lint
-          npm test
-          cd src-tauri
-          cargo test --workspace --all-targets --locked
-          cargo clippy --workspace --all-targets --locked -- -D warnings
+          npm run typecheck
+      - name: Run frontend tests
+        run: npm test
+      - name: Test the Rust workspace on the host
+        working-directory: src-tauri
+        run: cargo test --workspace --all-targets --locked
+      - name: Check the Rust workspace with Clippy
+        working-directory: src-tauri
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Package and verify the app, disk image and rehearsal kit
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}

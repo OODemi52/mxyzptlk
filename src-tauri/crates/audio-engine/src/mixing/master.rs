@@ -31,7 +31,7 @@ pub fn apply_master_limiter(
 }
 
 pub fn interleave_stereo(left: &[f32], right: &[f32], output: &mut [f32]) {
-    for (index, out) in output.chunks_exact_mut(2).enumerate() {
+    for (index, out) in output.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         out[0] = left[index];
 
         out[1] = right[index];

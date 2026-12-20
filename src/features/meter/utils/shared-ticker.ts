@@ -86,8 +86,7 @@ export function subscribeTicker(intervalMs: number, subscriber: Tick) {
   };
 }
 
-// React Scan stays enabled for visual debugging. Dispose our own timer roots
-// during development reloads so old modules cannot retain mounted subscribers.
+// Dispose timer roots on hot reload so old modules cannot retain subscribers.
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     for (const ticker of tickers.values()) {

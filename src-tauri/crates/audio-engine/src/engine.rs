@@ -666,7 +666,7 @@ impl Engine {
             self.program_gain =
                 Smoother::new(0.0, self.configuration.sample_rate, SWITCH_SMOOTH_MS);
         }
-        for frame in self.program_interleaved.chunks_exact_mut(2) {
+        for frame in self.program_interleaved.as_chunks_mut::<2>().0 {
             let gain = self.program_gain.next_value();
             frame[0] *= gain;
             frame[1] *= gain;

@@ -3,12 +3,27 @@ import react from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 // @ts-expect-error process is a nodejs global
-const host = process.env.TAURI_DEV_HOST;
+const { TAURI_DEV_HOST: host, MXYZPTLK_SCAN } = process.env;
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   // The project-local cache sits outside the plugin's built-in node_modules exclusion.
-  plugins: [react({ exclude: /\/\.vite\// }), tsconfigPaths()],
+  plugins: [
+    react({ exclude: /\/(?:\.vite|scripts\/vendor)\// }),
+    tsconfigPaths(),
+    {
+      name: "opt-in-react-scan",
+      apply: "serve",
+      transformIndexHtml() {
+        if (MXYZPTLK_SCAN !== "1") return;
+        return [{
+          tag: "script",
+          attrs: { src: "/scripts/vendor/react-scan-0.5.7/auto.global.js" },
+          injectTo: "head-prepend",
+        }];
+      },
+    },
+  ],
   // Keep optimized chunks local to this checkout even when node_modules is shared.
   cacheDir: ".vite",
 

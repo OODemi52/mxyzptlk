@@ -211,7 +211,7 @@ mod tests {
         let mut frames = [0.0; 128];
         while !buffer.finished() {
             let count = buffer.read(&mut frames, 2);
-            for frame in frames[..count * 2].chunks_exact(2) {
+            for &frame in frames[..count * 2].as_chunks::<2>().0 {
                 assert_eq!(frame, [expected as f32, -(expected as f32)]);
                 expected += 1;
             }
