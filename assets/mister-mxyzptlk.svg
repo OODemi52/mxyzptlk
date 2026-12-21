@@ -1,22 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 400 400">
-  <title>Mister Mxyzptlk</title>
+  <title>Mxyzptlk with lime headphones</title>
   <!-- Portrait traced from mxyzptlk.png. The hat floats above the head. -->
   <defs>
-    <radialGradient id="sky" cx=".54" cy=".3" r=".77">
-      <stop stop-color="#9151a4"/><stop offset=".7" stop-color="#392159"/><stop offset="1" stop-color="#180f2e"/>
-    </radialGradient>
     <linearGradient id="felt" x2=".8" y2=".9">
-      <stop stop-color="#c668ae"/><stop offset=".65" stop-color="#8f3873"/><stop offset="1" stop-color="#602550"/>
+      <stop stop-color="#c668ae"/>
+      <stop offset=".65" stop-color="#8f3873"/>
+      <stop offset="1" stop-color="#602550"/>
     </linearGradient>
     <linearGradient id="skin" x2=".35" y2="1">
-      <stop stop-color="#fff5cf"/><stop offset=".7" stop-color="#ffe4b3"/><stop offset="1" stop-color="#f6b883"/>
+      <stop stop-color="#fff5cf"/>
+      <stop offset=".7" stop-color="#ffe4b3"/>
+      <stop offset="1" stop-color="#f6b883"/>
     </linearGradient>
     <path id="tile" d="M200 22H129Q22 22 22 129V271Q22 378 129 378H271Q378 378 378 271V129Q378 22 271 22Z"/>
-    <clipPath id="crop"><use href="#tile"/></clipPath>
+    <clipPath id="crop">
+      <use href="#tile"/>
+    </clipPath>
+    <linearGradient id="stripe" x2=".25" y2="1">
+      <stop stop-color="#8f52c4"/>
+      <stop offset="1" stop-color="#250c46"/>
+    </linearGradient>
+    <linearGradient id="silk" x2=".25" y2="1">
+      <stop stop-color="#ff91dc"/>
+      <stop offset="1" stop-color="#9f349e"/>
+    </linearGradient>
+    <linearGradient id="lime" x2=".25" y2="1">
+      <stop stop-color="#ecff9b"/>
+      <stop offset="1" stop-color="#8cdf42"/>
+    </linearGradient>
   </defs>
-  <use href="#tile" fill="url(#sky)"/>
-  <g clip-path="url(#crop)">
-    <g transform="translate(16 32) scale(1.005)" stroke="#1b0f1b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+  <use href="#tile" fill="url(#stripe)"/>
+  <g clip-path="url(#crop)" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(-2 44) scale(1.036)" stroke="#1b0f1b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
       <!-- Jacket, lapels and shirt -->
       <path fill="url(#felt)" d="M46 367Q39 282 98 255L153 237 263 261Q303 271 340 367Z"/>
       <path fill="#301732" d="M110 281L163 269 248 260 262 355 131 355Z"/>
@@ -45,15 +60,27 @@
       <!-- Bow tie -->
       <path fill="#88bd38" d="M194 272Q163 242 164 284Q164 300 194 284Q232 307 237 278Q239 267 206 275Z"/>
       <path fill="#b5db50" d="M189 278Q190 263 204 269Q217 275 205 288Q188 291 189 278Z"/>
-      <!-- Floating derby -->
-      <g transform="rotate(16 238 51)">
-        <path fill="url(#felt)" d="M204 60L207 26Q208 2 246 6Q280 9 275 32L271 64Z"/>
-        <path fill="#adcc4e" d="M205 54L207 39Q232 27 273 39L272 58Z"/>
-        <path fill="url(#felt)" d="M191 66Q210 25 285 60Q295 76 265 79Q202 89 191 66Z"/>
-        <ellipse cx="244" cy="71" rx="34" ry="9" fill="#432046"/>
-        <path fill="none" stroke="#d578b8" stroke-width="4" d="M217 25Q220 13 239 14"/>
+      <!-- Headphones and waveform -->
+      <g stroke="#1c1025" stroke-width="7">
+        <path d="M115 187C116 39 304 67 310 173" fill="none" stroke-width="22"/>
+        <path d="M115 187C116 39 304 67 310 173" stroke="#e1f884" stroke-width="10" fill="none"/>
+        <g transform="rotate(-17 127 202)">
+          <rect x="96" y="165" width="56" height="97" rx="25" fill="#3a234b"/>
+          <rect x="85" y="176" rx="20" width="42" height="75" fill="#b4f653"/>
+          <path d="M96 204V221M106 194V233M116 202V225" stroke="#271135" stroke-width="6"/>
+        </g>
       </g>
     </g>
+    <!-- Floating derby -->
+    <g transform="translate(255 89) rotate(16) scale(0.5)" stroke="#200e2a" stroke-width="6">
+      <path d="M-83 30L-76-34C-74-70 72-70 76-34L83 30Z" fill="url(#silk)"/>
+      <path fill="none" stroke="#ffbee8" stroke-width="5" d="M-58-32Q-51-43-19-43"/>
+      <path d="M-82 29L-80-2Q-6-23 80-2L82 29" fill="url(#lime)"/>
+      <path d="M-118 24Q-119 6-81 12Q-3 0 81 12Q123 6 118 24C111 60-110 60-118 24Z" fill="url(#silk)"/>
+      <path d="M-99 24Q1 7 99 24Q6 49-99 24Z" fill="#280c32" stroke="none"/>
+    </g>
+    <path transform="translate(102 105) scale(0.85)" d="M0-24Q3-3 19 0Q3 3 0 24Q-3 3-19 0Q-3-3 0-24" fill="#fff7cf"/>
+    <path transform="translate(126 84) scale(0.35)" d="M0-24Q3-3 19 0Q3 3 0 24Q-3 3-19 0Q-3-3 0-24" fill="#fff7cf"/>
   </g>
-  <use href="#tile" stroke="#ecceff" stroke-opacity=".23" stroke-width="2.5" fill="none"/>
+  <use href="#tile" fill="none" stroke="#fff" stroke-width="3" opacity=".23"/>
 </svg>

@@ -1,3 +1,4 @@
+<p align="center"><img src="./src-tauri/icons/128x128@2x.png" width="108" height="108" alt="Mxyzptlk with lime headphones"></p>
 <h1 align="center">Mxyzptlk</h1>
 <p align="center"><strong>A 32-channel macOS mixer for church livestreams</strong></p>
 <p align="center">

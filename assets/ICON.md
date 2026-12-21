@@ -7,9 +7,12 @@ as its source. No permission for public redistribution has been verified.
 Confirm licensing or substitute cleared artwork before publishing the icon or
 distributing builds that contain it.
 
-The [editable SVG portrait](mister-mxyzptlk.svg) follows the hat, face and
-bow tie in the supplied drawing. The tighter crop keeps the expression
-visible at Dock sizes. The same redistribution caveat applies to the portrait.
+The [editable SVG portrait](mister-mxyzptlk.svg) retains the face, bow tie
+and floating derby from the supplied drawing. The lime headphones carry a
+three-bar waveform. The same redistribution caveat applies to this adaptation.
 
 Run `sh scripts/icons.sh` with npm dependencies installed. Tauri renders the
 SVG directly into the PNG, ICNS and ICO files used by the app.
+
+The startup screen and GitHub README both use the generated
+[256-pixel PNG](../src-tauri/icons/128x128@2x.png).
