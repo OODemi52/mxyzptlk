@@ -1,12 +1,10 @@
 import {
   HeadphonesIcon,
   SpeakerHighIcon,
-  GearSixIcon,
   SlidersHorizontalIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { type ActionMenu } from "@/components/ui/actions/menu";
-import { useConsoleStore } from "@/features/console/stores/console-store";
-import { useFaderBankStore } from "@/features/fader-bank/stores/fader-bank-store";
+import { monitorShortcuts } from "@/features/actions/page-menu";
 import { useAudioIoState } from "../hooks/use-audio-io-state";
 import { isProgramOutputRunning } from "../audio-state";
 import { useOutputDeviceStore } from "../stores/output-device-store";
@@ -66,18 +64,7 @@ export function useMonitorPicker() {
             if (system && data) void change(data, system.id, true);
           },
         },
-        {
-          label: "Open output settings",
-          icon: GearSixIcon,
-          run: () => {
-            useFaderBankStore.getState().setExpanded(false);
-            useConsoleStore.setState({
-              activeTab: "setup",
-              activeMode: null,
-              activeSetupTab: "output",
-            });
-          },
-        },
+        ...monitorShortcuts(),
       ],
     };
   };

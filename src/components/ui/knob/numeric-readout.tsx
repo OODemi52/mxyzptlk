@@ -66,7 +66,7 @@ export function NumericReadout({
         }}
         className="numeric-readout"
         data-control={control}
-        title={"Type " + label + " · Enter to apply"}
+        aria-description="Click to type a value. Press Enter to apply."
         aria-label={"Edit " + label + " · " + text}
         disabled={disabled}
         onClick={() =>

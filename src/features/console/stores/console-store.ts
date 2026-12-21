@@ -45,7 +45,12 @@ export const useConsoleStore = create<ConsoleStore>((set) => ({
   activeRoutingTab: "inputs",
   activeSetupTab: "input",
   activeLibraryTab: "profiles",
-  setActiveTab: (activeTab) => set({ activeTab, activeMode: null }),
+  setActiveTab: (activeTab) =>
+    set(
+      activeTab === "home"
+        ? { activeTab, activeMode: null, activeHomeTab: "home" }
+        : { activeTab, activeMode: null },
+    ),
   toggleMode: (mode) => set((state) => ({ activeMode: state.activeMode === mode ? null : mode })),
   setActiveHomeTab: (activeHomeTab) => set({ activeHomeTab }),
   setActiveMeterTab: (activeMeterTab) => set({ activeMeterTab }),

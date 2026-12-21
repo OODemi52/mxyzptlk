@@ -42,9 +42,9 @@ function Queue({ device }: { device: DevicePath }) {
     return (
       <span
         className="queue-readout"
-        title={direct ? "Program pulls audio directly from the engine" : undefined}
+        title={direct ? "Program reads from the mixer without an extra buffer. Device latency still applies." : undefined}
       >
-        {direct ? "Direct" : "—"}
+        {direct ? "None added" : "—"}
       </span>
     );
   }
@@ -76,7 +76,7 @@ export function DeviceRows({ data }: { data: AudioIoStateSnapshot }) {
         <span>Device</span>
         <span>State</span>
         <span>Rate</span>
-        <span>Queue</span>
+        <span>Buffer</span>
       </div>
       {devicePaths(data).map((device) => {
         const { path, rate } = device;
@@ -172,7 +172,7 @@ export function Counters({
               {fields.map((key, column) => {
                 const count = key ? counterValue(data, key, baseline) : null;
                 const title = !key
-                  ? "Program has no intermediate queue"
+                  ? "Program has no extra buffer"
                   : (count?.toLocaleString() ?? "Unavailable");
                 return (
                   <td

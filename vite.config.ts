@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 // @ts-expect-error process is a nodejs global
-const { TAURI_DEV_HOST: host, MXYZPTLK_SCAN } = process.env;
+const { TAURI_DEV_HOST: host, MXYZPTLK_SCAN, VITE_MIXER_BUILD } = process.env;
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -11,6 +11,13 @@ export default defineConfig({
   plugins: [
     react({ exclude: /\/(?:\.vite|scripts\/vendor)\// }),
     tsconfigPaths(),
+    {
+      name: "mixer-startup-version",
+      transformIndexHtml(html) {
+        const build = String(VITE_MIXER_BUILD || "Local build").replace(/[^a-z0-9 ._·()-]/gi, "");
+        return html.replace("__MIXER_REVISION__", build);
+      },
+    },
     {
       name: "opt-in-react-scan",
       apply: "serve",
@@ -26,23 +33,15 @@ export default defineConfig({
       },
     },
   ],
-  // Keep the app and the dependency groups cacheable as ordinary, statically
-  // imported modules. Switching desks should never trigger a lazy network load.
+  // The iMac uses the system WebKit. A class static block in any dependency
+  // can otherwise stop parsing before React mounts. Keep CSS and JS targets
+  // independent and load one local module without a preload graph.
   build: {
-    target: "safari16.4",
-    cssTarget: "safari16.4",
-    rollupOptions: {
-      output: {
-        onlyExplicitManualChunks: true,
-        manualChunks(id) {
-          if (!id.includes("/node_modules/")) return;
-          if (id.includes("/node_modules/@phosphor-icons/")) return "icons";
-          if (/\/node_modules\/(react|react-dom|scheduler|use-sync-external-store)\//.test(id))
-            return "react";
-          return "vendor";
-        },
-      },
-    },
+    target: ["es2020", "safari14"],
+    cssTarget: "safari15.4",
+    modulePreload: false,
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: { output: { inlineDynamicImports: true } },
   },
   // Keep optimized chunks local to this checkout even when node_modules is shared.
   cacheDir: ".vite",

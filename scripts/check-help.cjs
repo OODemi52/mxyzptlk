@@ -138,9 +138,10 @@ async function help(page) {
   await dialog.waitFor({ state: "hidden" });
   assert.ok(await focused(attack));
 
-  const toggle = button(page, "Control tips");
-  await toggle.click();
   await attack.hover();
+  await page.waitForTimeout(700);
+  assert.equal(await tip.count(), 0, "Hovering or focusing a dial leaves the desk clear");
+  await inspector.locator('.encoder[data-control="gateAttack"] [data-tip-label]').hover();
   await tip.filter({ hasText: "Gate attack" }).waitFor();
   const value = readout("gateAttack");
   await value.press("Enter");
@@ -162,7 +163,6 @@ async function help(page) {
   assert.deepEqual(await writes(page), [
     ["set_channel_expander_attack_ms", { channelIndex: 0, attackMs: 9 }],
   ]);
-  await toggle.click();
   await attack.press("F1");
   await key.press("ArrowUp");
   assert.equal(await tip.count(), 0);

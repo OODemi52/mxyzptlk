@@ -2,7 +2,6 @@ import { ControlScope } from "@/components/ui/knob/context";
 import { menuRef, openMenu } from "@/components/ui/actions/menu";
 import { selectionActions } from "@/features/actions/utility-menu";
 import { useMonitorPicker } from "@/features/audio-devices/components/use-monitor-picker";
-import { TipToggle } from "@/features/help/control-tips";
 import { EffectControls } from "@/features/effects/components/effect-controls";
 import { names } from "@/features/effects/rack";
 import { useConsoleStore } from "@/features/console/stores/console-store";
@@ -118,7 +117,6 @@ function InspectorDetail({ context }: { context: InspectorContext }) {
             <strong className="truncate">{identity.name}</strong>
           </>
         )}
-        <TipToggle />
         {(listen || context !== "mute-groups") && (
           <button
             type="button"

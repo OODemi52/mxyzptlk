@@ -8,7 +8,11 @@ and memory sampler. **BUILD_INFO.txt** identifies the build and architecture.
 Keep it with **48 kHz → Report** when comparing results across builds.
 The DMG is an alternative installer containing the same app.
 The iMac needs macOS 11 or newer with Safari/WebKit 16.4 or newer. Check the
-actual machine before relying on it.
+actual machine before relying on it. The packaged interface uses a single
+ES2020 module so that older JavaScript parsers can start it. The mixer layout
+still depends on modern WebKit features. If startup stops, **Copy details**
+records the build, startup stage and WebView information. Save the report
+before trying **Reload interface**.
 
 The current builds use ad-hoc signatures. If macOS blocks the app, see the
 [first-launch instructions](MAC_INSTALL.md). For wider distribution, configure and verify

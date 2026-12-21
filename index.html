@@ -1,58 +1,182 @@
 <!doctype html>
 <html lang="en" class="dark">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="color-scheme" content="dark" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Mxyzptlk</title>
-        <style>
-            html { background: #17181c; color: #f4f4f5; }
-            #mixer-start {
-                display: grid;
-                min-height: 100vh;
-                place-content: center;
-                font: 500 15px/1.5 -apple-system, sans-serif;
-                text-align: center;
-            }
-            #mixer-start p { color: #c2c8d1; margin: 10px 16px 22px; }
-            #mixer-start button {
-                cursor: pointer;
-                padding: 8px 14px;
-                border: 1px solid #ffc061;
-                background: #32291e;
-                color: #ffc061;
-                border-radius: 6px;
-                font: inherit;
-            }
-        </style>
-    </head>
-
-    <body>
-        <div id="root">
-            <section id="mixer-start" aria-live="polite">
-                <strong>Opening Mxyzptlk…</strong>
-                <div hidden>
-                    <p>The controls haven’t loaded yet. Audio may still be running.</p>
-                    <button type="button">Reload interface</button>
-                </div>
-            </section>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mxyzptlk</title>
+    <style>
+      html { background: #15161c; color: #f4f4f5 }
+      #mixer-start {
+        position: fixed; inset: 0; z-index: 20000; overflow: auto;
+        display: grid; place-items: center;
+        background: radial-gradient(ellipse at 50% 44%, #292336 0, #191a21 38%, #111218 85%);
+        font: 500 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+        text-align: center; user-select: none; -webkit-user-select: none;
+      }
+      #mixer-start [hidden] { display: none }
+      #mixer-start section { width: min(420px, 84vw); padding: 48px 0 }
+      #mixer-start img {
+        width: 104px; height: 104px; margin: auto; display: block;
+        filter: drop-shadow(0 8px 14px #0005); pointer-events: none;
+      }
+      #mixer-start h1 {
+        font: 680 27px/1.2 -apple-system, sans-serif; letter-spacing: -0.8px;
+        color: #faf8ff; margin: 11px auto 23px;
+      }
+      #mixer-start .start-meter {
+        width: 202px; height: 8px; border-radius: 2px; background: #3b3946;
+        margin: 0 auto 14px; position: relative; overflow: hidden;
+      }
+      #mixer-start .start-meter::after {
+        content: ""; position: absolute; inset: 0;
+        background: repeating-linear-gradient(to right, transparent 0, transparent 6px, #201e29 6px, #201e29 8px);
+      }
+      #mixer-start .start-level {
+        height: 100%; background: linear-gradient(90deg, #62d99d, #bcf57d);
+        width: 24%; animation: search-mix 1.35s ease-in-out infinite alternate;
+      }
+      @keyframes search-mix { from { transform: translateX(0) } to { transform: translateX(316%) } }
+      #mixer-start [aria-valuenow] .start-level { animation: none; width: var(--read); transition: width 180ms }
+      @media (prefers-reduced-motion: reduce) {
+        #mixer-start .start-level { animation: none; width: 100% }
+        #mixer-start [aria-valuenow] .start-level { transition: none }
+      }
+      #mixer-start[data-issue] .start-level { animation: none; background: #ffc266 }
+      #start-label { font-size: 14px; color: #c5c5d2; margin: 0 }
+      #mixer-start[data-issue] #start-label { color: #ffce87; font-weight: 600 }
+      #start-recovery p { color: #c5c5d2; margin: 10px 0 18px }
+      #start-recovery button {
+        font: 600 13px/1.35 -apple-system, sans-serif;
+        padding: 9px 14px; border-radius: 7px; cursor: pointer; margin: 0 3px;
+        border: 1px solid #555360; background: #302e38; color: #f6f3fb;
+      }
+      #start-recovery button:hover { filter: brightness(1.16) }
+      #start-recovery button:first-of-type { background: #ffc478; color: #251811; border-color: #ffc478 }
+      #start-report { margin: 18px auto 0; font-size: 12px; color: #b9b6c7 }
+      #start-report summary { cursor: pointer; width: fit-content; margin: auto }
+      #start-report summary:hover { color: #faf8ff }
+      #start-details {
+        display: block; width: 100%; height: 166px; box-sizing: border-box; padding: 10px;
+        color: #e0deec; margin-top: 12px; border-radius: 8px; background: #101116;
+        border: 1px solid #4b4659; resize: none; font: 12px/1.45 Menlo, monospace;
+        user-select: text; -webkit-user-select: text;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mixer-start" data-tauri-drag-region="deep">
+      <section>
+        <img src="/src-tauri/icons/128x128@2x.png" alt="" width="104" height="104" draggable="false" />
+        <h1>Mxyzptlk</h1>
+        <div class="start-meter" role="progressbar" aria-label="Opening mixer controls" aria-valuemax="5">
+          <div class="start-level"></div>
         </div>
-        <script>
-            // Stays available even if a stale dependency fails before React starts.
-            // An operator decides when to reload. Never loop or restart native audio.
-            (function () {
-                function offerReload() {
-                    var section = document.getElementById("mixer-start");
-                    if (section) {
-                        section.querySelector("div").hidden = false;
-                        section.querySelector("button").onclick = function () { location.reload(); };
-                    }
-                    window.removeEventListener("error", offerReload, true);
-                }
-                window.addEventListener("error", offerReload, true);
-                setTimeout(offerReload, 7000);
-            })();
-        </script>
-        <script type="module" src="/src/main.tsx"></script>
-    </body>
+        <p id="start-label" role="status">Opening controls…</p>
+        <div id="start-recovery" hidden>
+          <p>Audio may still be running. Reloading the interface leaves the audio engine and saved mix in place.</p>
+          <button type="button" id="start-reload">Reload interface</button>
+          <button type="button" id="start-copy">Copy details</button>
+          <details id="start-report">
+            <summary>Technical details</summary>
+            <textarea readonly aria-label="Startup details" id="start-details" spellcheck="false"></textarea>
+          </details>
+        </div>
+      </section>
+    </div>
+    <div id="root"></div>
+    <script>
+      // This must work before the module parser, React and the Tauri client.
+      (function () {
+        var el = function (id) { return document.getElementById(id); };
+        var shell = el("mixer-start"), meter = shell.querySelector(".start-meter");
+        var status = el("start-label"), recovery = el("start-recovery"), details = el("start-details");
+        var pending = null, timer;
+        var build = "__MIXER_REVISION__";
+        var oldStyles = !window.CSS || !CSS.supports("container-type", "inline-size") ||
+          !CSS.supports("color", "color-mix(in srgb, red, blue)");
+        // Some bundled controls use Object.hasOwn even on pre-15.4 WebKit.
+        if (!Object.hasOwn) {
+          Object.defineProperty(Object, "hasOwn", {
+            configurable: true, writable: true,
+            value: function (obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
+          });
+        }
+        function showProblem(message, cause) {
+          clearTimeout(timer);
+          shell.setAttribute("data-issue", "");
+          status.textContent = message;
+          recovery.hidden = false;
+          el("start-copy").textContent = "Copy details";
+          details.value = [
+            "Mxyzptlk · " + build,
+            "Stage · " + (pending ? "Reading " + pending.join(", ") : "Starting the interface"),
+            "Reason · " + cause,
+            "WebView · " + navigator.userAgent,
+            oldStyles ? "Older WebKit detected. Check macOS and Safari updates." : ""
+          ].join("\n").trim();
+        }
+        function timeout() {
+          showProblem("The controls are taking longer than usual", "No response after 7 seconds");
+        }
+        function bootError(event) {
+          if (pending) return;
+          var node = event.target;
+          if (node !== window && (!node || node.tagName !== "SCRIPT")) return;
+          // Keep paths, profile contents and arbitrary exception text out of the report.
+          var err = event.error || event.reason;
+          var name = err && /^(Syntax|Reference|Range|Type)Error$/.test(err.name) ? err.name : "Script error";
+          var file = (node && node.src) || event.filename || "";
+          var asset = file.match(/(?:^|\/)([\w.-]+\.m?js)(?:\?|$)/);
+          var problem = (node !== window ? "Interface module failed to load" : name) +
+            (asset ? " · " + asset[1] : "") +
+            (event.lineno ? " at " + event.lineno + ":" + (event.colno || 0) : "");
+          showProblem("Couldn’t start the interface", problem);
+        }
+        function progress(event) {
+          var update = event.detail;
+          clearTimeout(timer);
+          if (update.ready) {
+            window.removeEventListener("error", bootError, true);
+            window.removeEventListener("unhandledrejection", bootError);
+            document.removeEventListener("mixer:startup", progress);
+            shell.remove();
+            return;
+          }
+          pending = update.pending;
+          var count = 5 - pending.length;
+          meter.setAttribute("aria-valuenow", String(count));
+          meter.style.setProperty("--read", 20 * count + "%");
+          if (update.failed) {
+            showProblem("Mixer controls unavailable", "Could not read the current mix");
+            return;
+          }
+          recovery.hidden = true;
+          shell.removeAttribute("data-issue");
+          status.textContent = "Loading mixer controls…";
+          timer = setTimeout(timeout, 7000);
+        }
+        el("start-reload").onclick = function () { location.reload(); };
+        el("start-copy").onclick = function () {
+          var report = el("start-report");
+          var wasOpen = report.open;
+          report.open = true;
+          details.focus();
+          details.select();
+          var copied = false;
+          try { copied = document.execCommand("copy"); } catch (error) {}
+          this.textContent = copied ? "Copied" : "Press ⌘C";
+          if (copied && !wasOpen) {
+            report.open = false;
+            this.focus();
+          }
+        };
+        window.addEventListener("error", bootError, true);
+        window.addEventListener("unhandledrejection", bootError);
+        document.addEventListener("mixer:startup", progress);
+        timer = setTimeout(timeout, 7000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

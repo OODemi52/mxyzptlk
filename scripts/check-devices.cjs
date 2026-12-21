@@ -1,12 +1,13 @@
 const assert = require("node:assert/strict");
-const { exercise, button, tab, writes } = require("./operator-fixture.cjs");
+const { exercise, button, tab, writes, menuItem } = require("./operator-fixture.cjs");
 const { review } = require("./review-prompt.cjs");
 
 async function devices(page) {
   await page.evaluate(() =>
     window.desk.inputs.push({ id: "2", name: "Test card", is_default: false }),
   );
-  await button(page, "Open Outputs").click();
+  await page.locator(".monitor-picker").click();
+  await menuItem(page, "Open output settings").click();
   const screen = page.locator(".console-screen");
   const trigger = screen.locator(".select__trigger").first();
   const option = (name) => page.getByRole("option", { name });

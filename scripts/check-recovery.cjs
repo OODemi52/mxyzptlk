@@ -28,7 +28,7 @@ async function checkRecovery(page, width) {
     assert.equal(await button(page, "Open Profiles").getAttribute("aria-current"), "page");
   } else {
     await button(notice, "Dismiss startup warning").click();
-    assert.equal(await button(page, "Open Mix").getAttribute("aria-current"), "page");
+    assert.equal(await button(page, "HOME").getAttribute("aria-pressed"), "true");
   }
   await button(page, "Set up Mixer input").waitFor();
   await button(page, "Set up Program output").waitFor();

@@ -24,6 +24,9 @@
   border-bottom: 1px solid var(--edge);
   font-size: 0.78rem;
 }
+.inspector-heading > button:first-of-type {
+  margin-left: auto;
+}
 .inspector-heading > svg {
   color: var(--accent);
 }
@@ -143,11 +146,15 @@
   height: auto;
   aspect-ratio: 1;
 }
+/* Rotating the square pointer layer can put a transparent corner over
+   the label on large screens. Only the dial itself should receive gestures. */
+.dial > * {
+  pointer-events: none;
+}
 .inspector .dial-arc {
   display: block;
   width: 100%;
   height: 100%;
-  pointer-events: none;
 }
 .inspector .dial > div:first-of-type {
   inset: 12%;

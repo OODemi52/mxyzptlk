@@ -106,12 +106,6 @@ export function FaderGainSlider({
           {showScale && <FaderScale minValue={minValue} maxValue={maxValue} minLabel={minLabel} />}
           <Slider.Thumb className="mixer-fader-thumb" />
         </Slider.Track>
-        <span
-          aria-hidden="true"
-          className="mixer-fader-tooltip pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-950/95 px-2 py-1 text-[0.65rem] font-semibold tabular-nums text-zinc-100 shadow-lg"
-        >
-          {displayedValue}
-        </span>
       </Slider>
       {showScale && (
         <NumericReadout

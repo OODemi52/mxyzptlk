@@ -1,4 +1,4 @@
-import { StartupStatus } from "./features/recovery/components/startup-status";
+import { useStartupProgress } from "./features/recovery/hooks/use-startup-progress";
 import { ActionFeedback } from "./features/status/components/action-feedback";
 import { MixSyncNotice } from "./features/status/components/mix-sync-notice";
 import { ControlTips } from "./features/help/control-tips";
@@ -42,7 +42,8 @@ export default function App() {
   const coreError =
     engineSync.error ?? routingSync.error ?? linkingSync.error ?? muteGroupsSync.error;
 
-  if (!coreReady) return <StartupStatus failed={Boolean(coreError)} />;
+  useStartupProgress(engineReady, routingReady, linkingReady, muteGroupsReady, Boolean(coreError));
+  if (!coreReady) return null;
 
   return (
     <main className="h-full min-h-0 w-full select-none overflow-hidden bg-transparent font-display text-ink">

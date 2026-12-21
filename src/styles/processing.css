@@ -600,9 +600,6 @@
   font-size: 16px;
 }
 @media (width < 1340px) {
-  .quick-actions span {
-    display: none;
-  }
   .quick-actions button {
     padding: 0 7px;
   }
@@ -661,11 +658,6 @@
     gap: 0.65rem;
   }
 }
-@media (width >= 1200px) and (width < 1340px) {
-  .quick-actions .monitor-picker span {
-    display: inline;
-  }
-}
 .monitor-level-value .numeric-readout,
 .fader-strip .numeric-readout,
 .send-strip .numeric-readout {
@@ -717,7 +709,4 @@
 .fader-control[data-scaled="true"] {
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 0.2rem;
-}
-#root .fader-control[data-scaled="true"] .mixer-fader-tooltip {
-  bottom: -1.68rem;
 }

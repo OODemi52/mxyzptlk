@@ -38,13 +38,14 @@ headphones, and record the individual inputs for a second mix after the service.
 | Set the delay tempo and check which bus feeds each of the three returns. | Watch all 32 inputs and inspect one channel with the pointer or arrow keys. |
 | **[Dynamics](./docs/media/dynamics.png)** | **[Diagnostics](./docs/media/diagnostics.png)** |
 | [![Compressor threshold and gain reduction](./docs/media/dynamics.png)](./docs/media/dynamics.png) | [![Input, program and headphone device rates and counters](./docs/media/diagnostics.png)](./docs/media/diagnostics.png) |
-| Drag the threshold marker or double-click a control value to type a setting. | Click the sample rate to check the device rates, mark a soundcheck and copy a report. |
+| Drag the threshold marker or click a control value to type a setting. | Click the sample rate to check the device rates, mark a soundcheck and copy a report. |
 
 The screenshots show this branch. The silent tour shows an earlier console.
 Both use simulated levels. The latest public download may have fewer controls.
 
 Press **Shift+F** to mix 16 strips at a time. Right-click a strip name to
-change its label, color or icon. Point to a control and press **?** for a tip.
+change its label, color or icon. Hover over an underlined knob name in the
+Inspector or point to a control and press **?** for a tip.
 For bus mixes, processing presets and a guide to tracing a quiet signal,
 see the [operator guide](./OPERATOR_GUIDE.md).
 

@@ -15,7 +15,7 @@ async function checkNavigation(page) {
   const screen = page.locator(".console-screen");
   const menu = page.getByRole("menu");
   const choose = async (trigger, item) => {
-    await right(button(page, trigger));
+    await right(trigger === "Monitor" ? page.locator(".monitor-picker") : button(page, trigger));
     const rect = await menu.boundingBox();
     const size = page.viewportSize();
     assert.ok(
@@ -38,8 +38,8 @@ async function checkNavigation(page) {
     ["ROUTING", "Input patch", "Input patch"],
     ["SETUP", "Strip labels", "Labels"],
     ["EFFECTS", "Chorus", "Chorus"],
-    ["Open Outputs", "I/O meters", "I/O"],
-    ["Open Outputs", "Audio diagnostics", "Diagnostics"],
+    ["Monitor", "I/O meters", "I/O"],
+    ["Monitor", "Audio diagnostics", "Diagnostics"],
   ]) {
     await choose(target, item);
     await current(section);
@@ -52,7 +52,7 @@ async function checkNavigation(page) {
   assert.equal(await button(screen, "Recordings").getAttribute("aria-pressed"), "true");
   await choose("Open Profiles", "Mix profiles");
   assert.equal(await button(screen, "Mix profiles").getAttribute("aria-pressed"), "true");
-  await choose("Open Outputs", "Program & monitor devices");
+  await choose("Monitor", "Open output settings");
   await current("Output");
   for (const [index, expected] of [
     [0, /Disarm Program output/],
@@ -86,12 +86,12 @@ async function checkNavigation(page) {
   assert.deepEqual(await writes(page), []);
   assert.equal(await page.evaluate(() => window.desk.monitor), "usb");
   assert.equal(await page.locator(".strip-row .fader-strip").count(), 16);
-  await choose("Open Outputs", "Output paths");
+  await choose("Monitor", "Output paths");
   await current("Outputs");
   assert.equal(await page.locator(".strip-row .fader-strip").count(), 8);
 
   // A real pointer capture must never turn a secondary click into a live edit.
-  await button(page, "Open Mix").click();
+  await button(page, "HOME").click();
   const dial = page.locator(".inspector .dial").first();
   const box = await dial.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -107,8 +107,10 @@ async function checkNavigation(page) {
   await key.press("End");
   await key.press("Shift+F10");
   assert.match(await menu.getAttribute("aria-label"), /CH 32/);
+  await menu.locator(":focus").waitFor();
   await key.press("Escape");
-  assert.ok(await row.evaluate((el) => el === document.activeElement));
+  await menu.waitFor({ state: "hidden" });
+  await row.and(page.locator(":focus")).waitFor();
   assert.deepEqual(await writes(page), []);
 }
 exercise(checkNavigation, [

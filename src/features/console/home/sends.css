@@ -18,13 +18,3 @@
 .send-destination:is(:hover, :focus-visible) {
   outline: 1px solid var(--accent);
 }
-/* Keep both edge faders' delayed value tips inside the console clip. */
-.send-strip:first-child .mixer-fader-tooltip {
-  left: 0;
-  translate: none;
-}
-.send-strip:last-child .mixer-fader-tooltip {
-  left: auto;
-  right: 0;
-  translate: none;
-}

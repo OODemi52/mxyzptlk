@@ -88,7 +88,7 @@ async function exerciseDiagnostics(page, url) {
   assert.equal(await counter("monitor_underflow_frames").innerText(), "4");
   assert.equal(await link.getAttribute("data-warning"), "false");
   assert.match(await button("Configure Monitor").innerText(), /12\.0 ms/);
-  assert.match(await button("Configure Program").innerText(), /Direct/);
+  assert.match(await button("Configure Program").innerText(), /None added/);
   assert.match(await button("Configure Program").innerText(), /Stereo/);
   assert.match(await button("Configure Monitor").innerText(), /Mono sum/);
 
@@ -102,7 +102,7 @@ async function exerciseDiagnostics(page, url) {
   await button("Session").click();
   assert.match(await counter("input_dropped_frames").innerText(), /^1.024.007$/);
   await page.getByRole("button", { name: /^Since [0-9]/ }).click();
-  await button("Open Mix").click();
+  await button("HOME").click();
   await poll({ monitor_underflow_frames: 5 });
   await page.locator('.sample-rate-link[data-warning="true"]').waitFor();
   await link.click();
@@ -156,7 +156,7 @@ async function exerciseDiagnostics(page, url) {
   await page.getByText("+1 underrun", { exact: true }).waitFor();
   await button("Back to diagnostics").click();
   await button("Reading diagnostics").click();
-  await page.getByText("Rate and queue", { exact: true }).waitFor();
+  await page.getByText("Rate and buffer", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".diagnostic-counts").waitFor();
 

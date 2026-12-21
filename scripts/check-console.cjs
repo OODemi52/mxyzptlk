@@ -134,7 +134,11 @@ async function exercise(page, url) {
     await expectCommand("set_channel_" + processor + "_threshold_db");
   }
   await clear();
-  for (const name of ["Mix", "Profiles", "Recorder", "Outputs"]) {
+  assert.equal(await button("Open Mix").count(), 0);
+  assert.equal(await button("Open Outputs").count(), 0);
+  await button("HOME").click();
+  await page.getByRole("tab", { name: "HOME", selected: true, exact: true }).waitFor();
+  for (const name of ["Profiles", "Recorder"]) {
     const key = button("Open " + name);
     await key.click();
     assert.equal(await key.getAttribute("aria-current"), "page");
@@ -146,7 +150,7 @@ async function exercise(page, url) {
     [],
     "Navigation must not change audio",
   );
-  await button("Open Mix").click();
+  await button("HOME").click();
   await page
     .locator("button")
     .filter({ hasText: /BUS1-8/ })

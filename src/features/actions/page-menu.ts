@@ -73,6 +73,10 @@ const patch = shortcut(
   MicrophoneIcon,
 );
 
+export function monitorShortcuts(): MenuAction[] {
+  return [{ ...outputs, label: "Open output settings", divider: true }, paths, meters, diagnostics];
+}
+
 export function outputMenu(): ActionMenu {
   return { title: "Outputs", items: [outputs, paths, meters, diagnostics] };
 }

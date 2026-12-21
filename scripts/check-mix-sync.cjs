@@ -152,7 +152,7 @@ async function checkMixSync(page, width) {
   );
   assert.equal(await retry.count(), 1);
 
-  await press("Open Outputs");
+  await press("SETUP");
   for (const [section, label, command] of [
     ["Output", "Disarm Program", "clear_output_device"],
     ["Input", "Disarm input", "clear_input_device"],

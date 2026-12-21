@@ -1,26 +1,13 @@
-.tip-toggle {
-  display: grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  padding: 0;
-  flex: none;
-  cursor: pointer;
-  color: #b9bfcb;
-  border: 1px solid #ffffff1c;
-  border-radius: 0.42rem;
-  margin-left: auto;
-  background: #ffffff06;
+#root .inspector [data-tip-label] {
+  cursor: help;
+  text-decoration: underline dotted #939aaa80;
+  text-underline-offset: 0.2em;
 }
-.tip-toggle:hover,
-.tip-toggle[aria-pressed="true"] {
-  border-color: #ecc37277;
-  color: #ffca75;
-  background: #f7b94e0d;
+#root .inspector [data-tip-label]:hover {
+  color: #ffce87;
+  text-decoration-color: currentColor;
 }
-#root .inspector-heading .tip-toggle + button {
-  margin-left: 0;
-}
+
 .control-tip {
   position: fixed;
   width: min(21rem, 94vw);

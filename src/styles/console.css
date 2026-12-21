@@ -576,9 +576,6 @@ button.screen-block:hover,
   background: #e1e3e9;
   box-shadow: none;
 }
-#root .send-strip .mixer-fader-tooltip {
-  bottom: -1.5rem;
-}
 @container (width < 26rem) {
   #root .send-strip .button {
     font-size: 0.56rem !important;

@@ -22,7 +22,10 @@ function toError(value: unknown, fallback: string) {
 
 function ErrorScreen({ error, onRetry }: { error: Error; onRetry: () => void }) {
   return (
-    <main className="grid h-full min-h-[24rem] place-items-center overflow-auto bg-canvas p-6 text-ink">
+    <main
+      data-tauri-drag-region="deep"
+      className="grid h-full min-h-[24rem] place-items-center overflow-auto bg-canvas p-6 text-ink"
+    >
       <section
         role="alert"
         className="w-full max-w-xl rounded-2xl border border-red-500/30 bg-panel-strong p-6 shadow-soft"
@@ -32,7 +35,7 @@ function ErrorScreen({ error, onRetry }: { error: Error; onRetry: () => void }) 
         </div>
         <h1 className="mt-3 text-xl font-semibold">The audio controls stopped rendering.</h1>
         <p className="mt-2 text-sm leading-6 text-ink-muted">
-          The audio engine may still be running. Retry the interface first; if it does not
+          The audio engine may still be running. Retry the interface first. If it does not
           recover, reload the interface without changing the mixer hardware.
         </p>
         <pre className="mt-4 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-black/40 p-3 text-xs text-red-200">
@@ -90,6 +93,8 @@ class ReactErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // Reveal the recovery actions even if the first render failed before App mounted.
+    document.dispatchEvent(new CustomEvent("mixer:startup", { detail: { ready: true } }));
     console.error("React render failure", error, info.componentStack);
   }
 

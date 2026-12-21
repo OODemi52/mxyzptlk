@@ -1,5 +1,8 @@
 // Simulate a missing Vite module and macOS appearance changes in production WebKit.
 const assert = require("node:assert/strict");
+const { readFileSync, readdirSync } = require("node:fs");
+const { join } = require("node:path");
+const { parse } = require("acorn");
 const { webkit } = require("playwright");
 const { simulateMixer } = require("./bench-meters.cjs");
 
@@ -10,7 +13,7 @@ async function checkColors(page) {
   await key("Select").click();
   await key("Solo").click();
   await key("Mute").click();
-  await action(page, "Open Outputs").click();
+  await action(page, "SETUP").click();
   await page.getByRole("tab", { name: "Labels", exact: true }).click();
   await action(page.locator(".label-editor"), "Color").click();
   await page.mouse.move(0, 0);
@@ -106,6 +109,8 @@ async function checkStalledRead(page, url) {
   await page.getByText("Loading mixer controls…").waitFor();
   const reload = action(page, "Reload interface");
   await reload.waitFor({ timeout: 15000 });
+  assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuenow"), "4");
+  assert.match(await page.locator("#start-details").inputValue(), /Stage · Reading pairs/);
   assert.equal(loads, 1, "Never loop when a core read is stalled");
   assert.equal(await page.locator(".mixer-workspace").count(), 0);
   await reload.click();
@@ -124,6 +129,12 @@ async function checkStalledRead(page, url) {
 }
 
 async function main() {
+  // A dependency with e.g. a class static block can prevent older WebKit
+  // from parsing the entire app. Check the actual emitted JS before boot.
+  const assets = join(__dirname, "../dist/assets");
+  const modules = readdirSync(assets).filter((file) => file.endsWith(".js"));
+  assert.equal(modules.length, 1, "Startup must not need additional module fetches");
+  parse(readFileSync(join(assets, modules[0]), "utf8"), { ecmaVersion: 2020, sourceType: "module" });
   const { preview } = await import("vite");
   const browser = await webkit.launch();
   let server;
@@ -136,6 +147,9 @@ async function main() {
     });
     page.setDefaultTimeout(10000);
     await page.addInitScript(simulateMixer, 32);
+    await page.addInitScript(() => {
+      delete Object.hasOwn;
+    });
     let failed = false,
       requests = 0;
     await page.route("**/*", (route) => {
@@ -152,6 +166,18 @@ async function main() {
     assert.ok(failed, "The broken index module was not intercepted");
     const recover = action(page, "Reload interface");
     await recover.waitFor();
+    assert.equal(await page.locator("#mixer-start").getAttribute("data-tauri-drag-region"), "deep");
+    assert.ok(await page.locator("#mixer-start img").evaluate((el) => el.naturalWidth > 0));
+    assert.match(await page.locator("#start-details").inputValue(), /Interface module failed to load/);
+    await page.evaluate(() => { document.execCommand = () => false; });
+    await action(page, "Copy details").click();
+    await action(page, "Press ⌘C").waitFor();
+    const report = page.locator("#start-details");
+    await report.waitFor();
+    assert.ok(await report.evaluate((el) => el.selectionEnd === el.value.length));
+    await page.evaluate(() => { document.execCommand = () => true; });
+    await action(page, "Press ⌘C").click();
+    await action(page, "Copied").waitFor();
     assert.equal(requests, 1);
     assert.equal(await page.locator(".mixer-workspace").count(), 0);
     const errors = [];
@@ -163,6 +189,23 @@ async function main() {
     assert.equal(await page.locator('script[src*="react-scan"]').count(), 0);
     await checkColors(page);
     await page.close();
+
+    // A module can arrive intact but throw before React mounts, for example
+    // when a dependency uses a WebKit API absent on the destination Mac.
+    const broken = await browser.newPage();
+    broken.setDefaultTimeout(5000);
+    await broken.route("**/assets/*.js", (route) =>
+      route.fulfill({
+        contentType: "application/javascript",
+        body: 'throw new TypeError("private profile data /Users/operator/config");',
+      }),
+    );
+    await broken.goto(server.resolvedUrls.local[0]);
+    await action(broken, "Copy details").waitFor();
+    const details = await broken.locator("#start-details").inputValue();
+    assert.match(details, /TypeError/);
+    assert.doesNotMatch(details, /private profile|operator|config/);
+    await broken.close();
     const stalled = await browser.newPage({ viewport: { width: 1200, height: 760 } });
     stalled.setDefaultTimeout(10000);
     stalled.on("pageerror", (e) => errors.push(e.message));

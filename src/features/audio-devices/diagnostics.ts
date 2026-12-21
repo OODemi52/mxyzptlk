@@ -179,7 +179,7 @@ export function soundcheckReport(
     const width = widths[path];
     const parts = [path, pathStatus(device)];
     if (playback) parts.push("Playback");
-    if (rate) parts.push(rate + " Hz", device.converts ? "Resampled" : "Direct");
+    if (rate) parts.push(rate + " Hz", device.converts ? "Resampled" : "Matched");
     if (width) {
       parts.push(width + " ch");
       if (path !== "Input") parts.push(width === 1 ? "Mono sum" : "L/R 1–2");
@@ -187,7 +187,7 @@ export function soundcheckReport(
     lines.push("", parts.join(" · "));
     if (queue) {
       lines.push(
-        "Queue " + queue.frames + " / target " + queue.target + " frames at " + queue.rate + " Hz",
+        "Buffer " + queue.frames + " / target " + queue.target + " frames at " + queue.rate + " Hz",
       );
     }
     for (const key of fields.filter((key) => counterPath(key) === path)) {
@@ -394,7 +394,7 @@ export function diagnosticHint(
   if (paths.some((d) => pathStatus(d) === "Buffering"))
     return {
       title: "Waiting for audio",
-      detail: "Allow the queue to fill. Check the selected devices if this continues.",
+      detail: "Allow the buffer to fill. Check the selected devices if this continues.",
     };
   return null;
 }

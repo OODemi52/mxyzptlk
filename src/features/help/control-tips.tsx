@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { LightbulbIcon, QuestionIcon } from "@phosphor-icons/react/dist/ssr";
+import { LightbulbIcon } from "@phosphor-icons/react/dist/ssr";
 import { useOverlays } from "@/components/ui/actions/menu";
 import { useHelpStore } from "./help-store";
 import { isTopic, topics, type Topic } from "./topics";
@@ -12,35 +12,16 @@ const ignoreTips =
   "dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]";
 function anchorFor(target: EventTarget | null) {
   return target instanceof Element && !target.closest(ignoreTips)
-    ? target.closest<HTMLElement>("[data-help], [data-control]")
+    ? target.closest<HTMLElement>("[data-tip-label], [data-help], [data-control]")
     : null;
 }
 
 function show(anchor: HTMLElement) {
   const { menu, dialog, prompt } = useOverlays.getState();
   if (menu || dialog || prompt || document.activeElement?.closest(ignoreTips)) return;
-  const topic = anchor.dataset.help ?? anchor.dataset.control;
+  const owner = anchor.closest<HTMLElement>("[data-help], [data-control]");
+  const topic = owner?.dataset.help ?? owner?.dataset.control;
   if (isTopic(topic) && anchor.isConnected) useHelpStore.getState().show(anchor, topic);
-}
-
-export function TipToggle() {
-  const enabled = useHelpStore((s) => s.enabled);
-  return (
-    <button
-      type="button"
-      className="tip-toggle"
-      aria-label="Control tips"
-      title="Control tips · Press ? over a control for help"
-      aria-pressed={enabled}
-      onClick={({ currentTarget }) => {
-        const store = useHelpStore.getState();
-        store.setEnabled(!enabled);
-        if (!enabled) store.show(currentTarget, "intro");
-      }}
-    >
-      <QuestionIcon size={17} weight={enabled ? "fill" : "bold"} />
-    </button>
-  );
 }
 
 export function ControlTips() {
@@ -56,10 +37,10 @@ export function ControlTips() {
     };
     const schedule = (node: HTMLElement | null) => {
       hide();
-      if (pressed || !node || !useHelpStore.getState().enabled) return;
+      if (pressed || !node?.hasAttribute("data-tip-label")) return;
       timer = window.setTimeout(() => {
-        if (!pressed && useHelpStore.getState().enabled) show(node);
-      }, 700);
+        if (!pressed) show(node);
+      }, 450);
     };
     const over = (event: PointerEvent) => {
       const next = anchorFor(event.target);
@@ -74,9 +55,9 @@ export function ControlTips() {
         hide();
       }
     };
-    const focus = (event: FocusEvent) => {
+    const focus = () => {
       pointerActive = false;
-      schedule(anchorFor(event.target));
+      hide();
     };
     const down = () => {
       pressed = true;

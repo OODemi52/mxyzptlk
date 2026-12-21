@@ -216,7 +216,10 @@ export function InputGainKnob({
         " ",
       )}
     >
-      <div className="text-[0.55rem] font-semibold uppercase tracking-[0.3em] text-ink-muted">
+      <div
+        data-tip-label={scope ? "" : undefined}
+        className="text-[0.55rem] font-semibold uppercase tracking-[0.3em] text-ink-muted"
+      >
         {label}
       </div>
       <div

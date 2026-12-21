@@ -36,15 +36,16 @@ export function Guide() {
         Once the devices settle, choose Mark now. Move faders and listen for gaps. Watch for new
         counts. Session keeps the totals from launch.
       </p>
-      <h4>Rate and queue</h4>
+      <h4>Rate and buffer</h4>
       <p>
         Matched means the device and engine use the same sample rate. Conversion starts
         automatically when rates differ. Live input and Monitor also correct for small clock
         differences.
       </p>
       <p>
-        The queue shows buffered audio in milliseconds. Its center line marks the target. Small
-        changes are normal. Additional device and processing delays apply.
+        Buffer shows how many milliseconds of audio are waiting to play. The center line marks
+        the target. Small changes are normal. Program reads directly from the mixer, so it needs
+        no extra buffer. Devices and processing still add delay.
       </p>
       <h4>Output channels</h4>
       <p>
@@ -54,8 +55,8 @@ export function Guide() {
       </p>
       <h4>Dropped frames and underruns</h4>
       <p>
-        A queue that fills or falls too far behind loses frames. An underrun counts one interruption
-        after the queue runs empty. Refilling after startup adds no underruns.
+        When the buffer gets too full, the mixer drops frames. An underrun means the buffer ran
+        empty during playback. Filling it at startup adds no underruns.
       </p>
       <p>
         Input losses can affect the mix. Raw recording has its own buffer. Monitor losses affect
@@ -68,8 +69,8 @@ export function Guide() {
         and listen at the destination.
       </p>
       <p>
-        Program pulls audio directly from the engine. Its dashes indicate there is no separate queue
-        to measure. Stream errors count device faults that require recovery.
+        Dashes mark counters that do not apply to a path. Stream errors count device faults that
+        require recovery.
       </p>
     </section>
   );

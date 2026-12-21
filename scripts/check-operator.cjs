@@ -73,18 +73,17 @@ async function levelChanges(page) {
 }
 
 async function help(page) {
-  const toggle = button(page, "Control tips");
+  assert.equal(await button(page, "Control tips").count(), 0);
+  assert.equal(await page.locator(".mixer-fader-tooltip").count(), 0);
   const topic = page.locator(".control-tip");
-  await toggle.click();
-  assert.match(await topic.innerText(), /Press \?/);
   const attack = page.locator('.inspector [aria-label="Attack control"]');
-  await attack.hover();
+  await page.locator('.inspector [data-control="gateAttack"] [data-tip-label]').hover();
   await topic.filter({ hasText: "Gate attack" }).waitFor();
   await contained(page, ".control-tip");
   await page.mouse.down();
   assert.equal(await topic.count(), 0);
   await page.mouse.up();
-  await toggle.click();
+  await attack.hover();
   await attack.focus();
   await page.keyboard.press("Shift+?");
   assert.match(await topic.innerText(), /Gate attack/);

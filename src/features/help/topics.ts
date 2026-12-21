@@ -4,11 +4,6 @@ type Tip = { title: string; what: string; tryIt: string };
 const tip = (title: string, what: string, tryIt: string): Tip => ({ title, what, tryIt });
 
 export const topics = {
-  intro: tip(
-    "Control tips",
-    "Hold the pointer over a control or focus it with the keyboard to see a short guide. Tips step aside as soon as you start adjusting.",
-    "Press ? for help on demand, even with tips off. Escape hides the current tip.",
-  ),
   levels: tip(
     "Compare levels",
     "Pre fader is after trim, gate, EQ and compression. Post fader includes mute and the fader. The thin line marks the peak and the bar shows average energy.",

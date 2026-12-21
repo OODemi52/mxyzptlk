@@ -128,7 +128,7 @@ async function exercise(page, url) {
     );
     for (const [width, height] of sizes) {
       await resize(width, height);
-      await checkBounds(page, screen, ".send-strip button, .mixer-fader-tooltip");
+      await checkBounds(page, screen, ".send-strip button");
       const field = inspector.locator(".select").first();
       await checkBounds(page, field.locator(".."), ".select__trigger");
     }

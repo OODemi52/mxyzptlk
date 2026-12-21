@@ -270,19 +270,6 @@ textarea {
   outline-offset: 1px;
 }
 
-#root .mixer-fader-tooltip {
-  bottom: -2rem;
-  opacity: 0;
-  transition: opacity 80ms linear;
-  transition-delay: 0ms;
-}
-
-#root .mixer-fader:hover .mixer-fader-tooltip,
-#root .mixer-fader:focus-within .mixer-fader-tooltip {
-  opacity: 1;
-  transition-delay: 450ms;
-}
-
 /* Compact horizontal level control used by monitor output. */
 #root .mixer-level-slider.slider {
   gap: 0;
